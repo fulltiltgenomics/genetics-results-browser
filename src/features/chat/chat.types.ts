@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** payload of one `usage` SSE event, emitted per agentic-loop iteration */
 export interface ContextUsage {
   iteration: number;
@@ -208,6 +210,9 @@ export interface LLMChatProps {
 
   /** example questions shown in empty state that users can click to send */
   exampleQuestions?: string[];
+
+  /** extra content shown in the empty state below the example questions */
+  frontPageExtra?: ReactNode;
 
   /** secret chat mode - messages not logged or persisted */
   isSecretChat?: boolean;

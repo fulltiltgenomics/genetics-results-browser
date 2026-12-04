@@ -41,6 +41,8 @@ import {
 } from "./chatHistoryApi";
 import type { ChatMessage, FileAttachment, PendingAttachment } from "./chat.types";
 import { useProjects } from "./useProjects";
+import { useWrapped } from "./wrappedApi";
+import { WrappedSection } from "./WrappedSection";
 import { MemoryDialog } from "./MemoryDialog";
 import { exportChatAsHtml, exportChatAsMarkdown } from "./exportChat";
 import { useChatSeedStore } from "../../store/store.chatSeed";
@@ -82,6 +84,7 @@ const ChatPage = () => {
   // the temporary-access button: null for everyone but admins of a deployment that configured it
   const { accessGrants } = useAuth();
   const [accessGrantOpen, setAccessGrantOpen] = useState(false);
+  const wrapped = useWrapped();
   const { projects, create: createProject, rename: renameProject, remove: removeProject, reload: reloadProjects } = useProjects();
   // the project of the conversation in view, so the sidebar keeps its section open and a move
   // or a project deletion can follow it. Neither creation path reads it: a new chat is unfiled
@@ -1227,6 +1230,7 @@ const ChatPage = () => {
                   "How many unique fine-mapped protective loss-of-function variants do we have in FinnGen with PIP > 0.05, MAF < 0.05, p-value < 1e-10 and what phenotypes are they associated to?",
                   "We've found that the variant chr2:9521321:A:G (ADAM17) confers risk to IBD. Does this variant colocalize with any molecular QTLs (eQTL, pQTL) that might indicate the function of this variant and what process might be implicated?",
                 ]}
+                frontPageExtra={wrapped && !isSecretChat ? <WrappedSection wrapped={wrapped} /> : undefined}
                 isSecretChat={isSecretChat}
                 projectId={isSecretChat ? null : activeSessionProjectId}
                 readOnly={activeSession ? !activeSession.isOwner : false}

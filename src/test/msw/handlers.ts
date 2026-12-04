@@ -178,6 +178,9 @@ export const handlers = [
     });
   }),
 
+  // ChatPage asks for the user's year-in-review; nobody has one by default
+  http.get("*/v1/chat/wrapped", () => HttpResponse.json(null)),
+
   // the chat Tools control asks the chat API how big the surface the selected profile resolves to
   // is. Answered by default so every test that renders LLMChat stays offline; a test about the
   // caption itself overrides this with server.use

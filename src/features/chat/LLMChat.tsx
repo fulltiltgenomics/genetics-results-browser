@@ -209,6 +209,7 @@ export const LLMChat = ({
   onStreamingComplete,
   onRateMessage,
   exampleQuestions,
+  frontPageExtra,
   isSecretChat,
   readOnly,
   initialInput,
@@ -1714,6 +1715,7 @@ export const LLMChat = ({
             </Box>
           </Box>
         )}
+        {!readOnly && frontPageExtra}
       </Box>
     );
   }
