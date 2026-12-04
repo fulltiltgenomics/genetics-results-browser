@@ -55,7 +55,8 @@ const Card = ({ card }: { card: WrappedCard }) => {
 
 export function WrappedSection({ wrapped }: { wrapped: Wrapped }) {
   const { year, content } = wrapped;
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(collapsedKey(year)) === "1");
+  // collapsed until the user opens it once; after that their last choice sticks
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(collapsedKey(year)) !== "0");
 
   const toggle = () => {
     const next = !collapsed;
@@ -64,7 +65,9 @@ export function WrappedSection({ wrapped }: { wrapped: Wrapped }) {
   };
 
   return (
-    <Paper sx={{ mt: 3, mb: 3, maxWidth: 800, width: "100%", overflow: "hidden" }} elevation={2}>
+    // the empty chat page is a fixed-height flex column that scrolls; without flexShrink: 0
+    // this card is squeezed to the space left and clips its own content instead of scrolling
+    <Paper sx={{ mt: 3, mb: 3, maxWidth: 800, width: "100%", overflow: "hidden", flexShrink: 0 }} elevation={2}>
       <Box
         onClick={toggle}
         sx={{

@@ -23,7 +23,13 @@ const WRAPPED: Wrapped = {
 beforeEach(() => localStorage.clear());
 
 describe("WrappedSection", () => {
+  it("starts collapsed for a user who never opened it", () => {
+    render(<WrappedSection wrapped={WRAPPED} />);
+    expect(screen.getByRole("button", { name: "Show wrapped" })).toBeInTheDocument();
+  });
+
   it("shows stats, cards, the match and a print button only where asked", () => {
+    localStorage.setItem(`${WRAPPED_COLLAPSED_KEY}-2026`, "0");
     render(<WrappedSection wrapped={WRAPPED} />);
     expect(screen.getByText("311")).toBeInTheDocument();
     expect(screen.getByText("big")).toBeInTheDocument();
@@ -32,8 +38,10 @@ describe("WrappedSection", () => {
     expect(screen.getAllByRole("button", { name: /print/i })).toHaveLength(1);
   });
 
-  it("remembers being collapsed per year", () => {
+  it("remembers being opened and closed per year", () => {
     render(<WrappedSection wrapped={WRAPPED} />);
+    fireEvent.click(screen.getByText(WRAPPED.content.title));
+    expect(localStorage.getItem(`${WRAPPED_COLLAPSED_KEY}-2026`)).toBe("0");
     fireEvent.click(screen.getByText(WRAPPED.content.title));
     expect(localStorage.getItem(`${WRAPPED_COLLAPSED_KEY}-2026`)).toBe("1");
   });
