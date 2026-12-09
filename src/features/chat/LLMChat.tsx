@@ -129,6 +129,7 @@ import { MessageContent } from "./MessageContent";
 import { encodeToolCallMarker, withToolCallOutcome } from "./toolCallMarker";
 import { encodeMcpAppMarker, stripMcpAppMarkers } from "./mcpAppMarker";
 import { cancelTurn, turnEventsUrl, TurnGoneError } from "./turnsApi";
+import { isLoginRequired, LOGIN_REQUIRED_HEADER } from "../auth/loginRequired";
 
 // hardcoded fallback used until useSchema() resolves; mirrors known views in genetics-results-db
 const FALLBACK_VIEW_NAMES = [
@@ -681,10 +682,11 @@ export const LLMChat = ({
           method: request.method,
           headers: request.body ? { "Content-Type": "application/json" } : {},
           credentials: "include",
-          // the gateway answers an expired oauth2-proxy session with 302 -> /oauth2/start.
-          // Followed, that strips this POST's body — the message is discarded and the SSO
-          // landing page resolves as a 200 text/html, which onopen could only report as
-          // "HTTP 200". Kept opaque, it is recognisable as the expired session it is.
+          // the gateway answers an expired oauth2-proxy session with 401 and a marker header,
+          // or, from a gateway that does not yet tell a fetch from a page load, with 302 ->
+          // /oauth2/start. Followed, that redirect strips this POST's body — the message is
+          // discarded and the SSO landing page resolves as a 200 text/html, which onopen could
+          // only report as "HTTP 200". Kept opaque, it is recognisable as the expired session.
           redirect: "manual",
           body: request.body,
           signal,
@@ -697,7 +699,11 @@ export const LLMChat = ({
               resetInactivityTimer();
               return;
             }
-            if (response.type === "opaqueredirect" || response.status === 0) {
+            if (
+              response.type === "opaqueredirect" ||
+              response.status === 0 ||
+              isLoginRequired(response.status, response.headers.get(LOGIN_REQUIRED_HEADER))
+            ) {
               throw new Error(
                 "Your sign-in expired before the message was sent. Reload the page, then send it again."
               );

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import axios from "axios";
+import { reloadOnLoginRequired } from "../features/auth/loginRequired";
 
 const chatUrl = import.meta.env.VITE_CHAT_URL;
 const chatApi = axios.create({
@@ -8,6 +9,7 @@ const chatApi = axios.create({
   headers: { "Content-Type": "application/json" },
   withCredentials: true,
 });
+reloadOnLoginRequired(chatApi);
 
 interface AuthResponse {
   authenticated: boolean;

@@ -1,5 +1,5 @@
 import axios from "axios";
-// @ts-ignore TODO add type
+import { reloadOnLoginRequired } from "../features/auth/loginRequired";
 const apiUrl = import.meta.env.VITE_API_URL;
 
 console.log("apiUrl", apiUrl);
@@ -11,5 +11,6 @@ const api = axios.create({
   },
   withCredentials: true, // important for cookies
 });
+reloadOnLoginRequired(api);
 
 export default api;
