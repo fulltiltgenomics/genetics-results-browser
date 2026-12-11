@@ -105,7 +105,8 @@ def annotate_table(table):
         ref=table.alleles[0],
         alt=table.alleles[1],
         rsids=hl.str(",").join(table.rsid),
-        filters=hl.str(",").join(table.filters),
+        # a passing site has an empty set; missing exports as NA, like every other absent value
+        filters=hl.or_missing(hl.len(table.filters) > 0, hl.str(",").join(table.filters)),
         AN=table.freq[table.freq_index_dict["adj"]].AN,
         AF=table.freq[table.freq_index_dict["adj"]].AF,
         AF_afr=table.freq[table.freq_index_dict["afr_adj"]].AF,
