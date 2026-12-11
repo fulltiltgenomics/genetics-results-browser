@@ -1,8 +1,8 @@
 # adapted from
 # https://github.com/FINNGEN/commons/blob/master/variant_annotation/scripts/hail_functions.py
 
-# exports population AFs and VEP consequences and genes from the gnomAD sites tables, one
-# locus-ordered TSV per data type; genetics-results-munge scripts/build_gnomad_annotation.py
+# exports population AFs, VEP consequences and genes, and the two splice predictor scores from
+# the gnomAD sites tables, one locus-ordered TSV per data type; genetics-results-munge scripts/build_gnomad_annotation.py
 # merges the genome and exome exports and keeps one row per variant
 #
 # gnomAD's shipped VEP is used as is, no re-VEP. 4.1.1 ships two annotations per variant:
@@ -15,6 +15,11 @@
 # gene_id, canonical and biotype on every transcript; the two columns stay as VEP's worst term
 # over every transcript and a gene carrying it, which is what a variant with no transcript
 # consequences keeps
+#
+# `spliceai_ds_max` and `pangolin_largest_ds` are gnomAD's own per-variant summaries
+# (in_silico_predictors), written as they are: the largest SpliceAI delta score over the four
+# splice events and every gene, and Pangolin's largest-magnitude delta with its sign kept
+# (negative is splice loss). NA is a variant gnomAD has no score for, not a score of zero
 #
 # to start a cluster (only use a high number of workers if sure that this works):
 # hailctl dataproc start gnomad --region us-central1 --zone us-central1-a --num-workers 2 \
@@ -138,6 +143,8 @@ def annotate_table(table):
             ),
             missing_false=True,
         ),
+        spliceai_ds_max=table.in_silico_predictors.spliceai_ds_max,
+        pangolin_largest_ds=table.in_silico_predictors.pangolin_largest_ds,
     )
 
 
@@ -165,6 +172,8 @@ def export(table, outfile):
         "most_severe",
         "gene_most_severe",
         "consequences",
+        "spliceai_ds_max",
+        "pangolin_largest_ds",
     ).export(outfile)
 
 
@@ -180,5 +189,5 @@ table = annotate_table(filter_table(table)).rename({"chr": "#chr"})
 suffix = f".{args.contig}" if args.contig else ""
 export(
     table,
-    f"{args.out_prefix}/gnomad.{args.data_type}.v{VERSION}.sites.{args.vep_field}{suffix}.tsv.bgz",
+    f"{args.out_prefix}/gnomad.{args.data_type}.v{VERSION}.sites.{args.vep_field}.splice{suffix}.tsv.bgz",
 )
