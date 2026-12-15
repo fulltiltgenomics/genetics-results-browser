@@ -11,9 +11,11 @@ import { tableToCsv } from "./tableCsv";
  * An answer's evidence often arrives as a table with more rows than anyone will retype, and
  * the transcript was the only place it existed. The table itself is rendered unchanged — the
  * styling that applies to it lives on an ancestor and reaches it through a descendant
- * selector, so the wrapper carries no layout of its own.
+ * selector, so the wrapper only adds the scrolling.
  */
 export const MarkdownTable = ({
+  // taken out of the props so that it is not written onto the DOM element
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   node: _node,
   children,
   ...props
@@ -26,9 +28,12 @@ export const MarkdownTable = ({
 
   return (
     <Box>
-      <table ref={tableRef} {...props}>
-        {children}
-      </table>
+      {/* a table wider than the answer scrolls on its own rather than widening the page */}
+      <Box sx={{ overflowX: "auto" }}>
+        <table ref={tableRef} {...props}>
+          {children}
+        </table>
+      </Box>
       <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
         <Tooltip title="Download this table as CSV">
           <Box

@@ -104,7 +104,7 @@ describe("LLMChat context gate", () => {
     await waitFor(() => expect(screen.getByRole("textbox")).not.toBeDisabled());
     emit = undefined;
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "one more" } });
-    expect((screen.getByRole("button", { name: "" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.submit(screen.getByRole("textbox").closest("form")!);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(emit).toBeUndefined();

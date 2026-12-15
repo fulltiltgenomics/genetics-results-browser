@@ -207,6 +207,9 @@ export interface LLMChatProps {
   /** example questions shown in empty state that users can click to send */
   exampleQuestions?: string[];
 
+  /** shown in the empty state above the input, where there is room for it */
+  frontPageHeader?: ReactNode;
+
   /** extra content shown in the empty state below the example questions */
   frontPageExtra?: ReactNode;
 

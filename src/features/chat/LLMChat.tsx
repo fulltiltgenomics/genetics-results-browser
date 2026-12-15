@@ -1,7 +1,9 @@
 import {
   Box,
   Paper,
-  TextField,
+  InputBase,
+  ButtonBase,
+  Popover,
   useMediaQuery,
   Button,
   Typography,
@@ -10,7 +12,6 @@ import {
   Alert,
   IconButton,
   useTheme,
-  Collapse,
   Fab,
   Chip,
   RadioGroup,
@@ -23,14 +24,14 @@ import {
   Divider,
 } from "@mui/material";
 import {
-  Send as SendIcon,
+  ArrowUpward as SendIcon,
   Stop as StopIcon,
   PlayArrow as ContinueIcon,
   Refresh as RefreshIcon,
   ExpandMore as ExpandMoreIcon,
-  ExpandLess as ExpandLessIcon,
   KeyboardArrowDown as ArrowDownIcon,
   AttachFile as AttachFileIcon,
+  Tune as TuneIcon,
   InfoOutlined as InfoIcon,
   Psychology as PsychologyIcon,
 } from "@mui/icons-material";
@@ -143,7 +144,27 @@ const FALLBACK_VIEW_NAMES = [
 const MANAGE_INSTRUCTIONS_VALUE = "__manage__";
 
 // one option per row, labels in a fixed-width column so every control starts at the same x
-const OPTION_LABEL_WIDTH = 116;
+const OPTION_LABEL_WIDTH = { xs: "100%", sm: 148 };
+
+// answers get the width their tables need; their prose is held to a readable line by PROSE_WIDTH
+const COLUMN_WIDTH = 1160;
+const PROSE_WIDTH = "48rem";
+const COLUMN_PADDING = { xs: 1.5, md: 3 };
+
+// read out by a screen reader, which cannot see that the bubble on the right is the user's
+const visuallyHidden = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+} as const;
+
+const DISCLAIMER =
+  `${APP_NAME} is an AI tool intended to assist exploration, not replace expert judgment. It may ` +
+  "generate incorrect or misleading information. Always validate findings against authoritative " +
+  "sources before use in research.";
+const DISCLAIMER_SHORT = `${APP_NAME} is an AI tool and can be wrong. Always validate findings before use in research.`;
 
 const OptionRow = ({
   label,
@@ -154,7 +175,7 @@ const OptionRow = ({
   tooltip: React.ReactNode;
   children: React.ReactNode;
 }) => (
-  <Box sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 30 }}>
+  <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1, minHeight: 36 }}>
     <Box
       sx={{
         display: "flex",
@@ -176,6 +197,7 @@ const OptionRow = ({
 
 // compact radios: MUI's default FormControlLabel margins are sized for standalone form fields
 const optionRadioSx = {
+  ml: 0,
   mr: 1.5,
   "& .MuiRadio-root": { p: 0.375 },
   "& .MuiFormControlLabel-label": { fontSize: "0.875rem" },
@@ -208,6 +230,7 @@ export const LLMChat = ({
   onFirstExchange,
   onStreamingComplete,
   exampleQuestions,
+  frontPageHeader,
   frontPageExtra,
   isSecretChat,
   readOnly,
@@ -221,6 +244,9 @@ export const LLMChat = ({
 }: LLMChatProps) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  const isShort = useMediaQuery("(max-height: 500px)");
+  // a line under the input costs a small screen too much; there the disclaimer ends the content
+  const disclaimerInContent = isMobile || isShort;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   // seed the draft from initialInput (annotation-side hand-off) without auto-sending. the parent
@@ -270,7 +296,8 @@ export const LLMChat = ({
   // memory" label. The event fires at most once per session, so component state (rather
   // than a per-message field) is enough — every message in a mount shares one project.
   const [memoryProjectName, setMemoryProjectName] = useState<string | null>(null);
-  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsAnchor, setOptionsAnchor] = useState<HTMLElement | null>(null);
+  const closeOptions = () => setOptionsAnchor(null);
   // keyed off the id, not the looked-up set: the list and the stored selection load together but the
   // name can be momentarily unresolved, and claiming "no instructions" while one is selected would
   // misreport what the next message actually sends
@@ -1255,6 +1282,9 @@ export const LLMChat = ({
     // a bare URL or a long token is one unbreakable word; without this it runs past the
     // message column (DepMap's Data Explorer links carry the whole plot spec in the query)
     overflowWrap: "anywhere",
+    "& > p, & > ul, & > ol, & > blockquote": { maxWidth: PROSE_WIDTH },
+    "& > :first-of-type": { mt: 0 },
+    "& > :last-child": { mb: 0 },
     "& p": { margin: "0.5em 0" },
     "& pre": {
       bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.100",
@@ -1267,6 +1297,7 @@ export const LLMChat = ({
       px: 0.5,
       borderRadius: 0.5,
     },
+    "& pre code": { px: 0 },
     "& a.schema-link": {
       color: theme.palette.primary.main,
       textDecoration: "underline",
@@ -1284,6 +1315,8 @@ export const LLMChat = ({
         border: `1px solid ${theme.palette.divider}`,
         p: 1,
         textAlign: "left",
+        // "anywhere" would let a narrow screen squeeze the columns to a letter each
+        overflowWrap: "break-word",
       },
       "& th": {
         bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.100",
@@ -1350,40 +1383,157 @@ export const LLMChat = ({
     </Alert>
   );
 
-  const inputForm = (
-    <Paper
-      component="form"
-      onSubmit={handleSubmit}
+  const sendButton = (
+    label: string,
+    icon: React.ReactNode,
+    props: { type?: "submit"; onClick?: () => void; disabled?: boolean; green?: boolean },
+  ) => (
+    <IconButton
+      type={props.type ?? "button"}
+      onClick={props.onClick}
+      disabled={props.disabled}
+      aria-label={label}
+      title={label}
       sx={{
-        p: { xs: 1, md: 2 },
-        display: "flex",
-        flexDirection: "column",
-        gap: 1,
-        maxWidth: "100%",
-        width: "100%",
+        width: 34,
+        height: 34,
+        flexShrink: 0,
+        color: "common.white",
+        bgcolor: props.green ? "success.main" : "primary.main",
+        "&:hover": { bgcolor: props.green ? "success.dark" : "primary.dark" },
+        "&.Mui-disabled": { bgcolor: "action.disabledBackground" },
+        "&.Mui-focusVisible": { outline: `2px solid ${theme.palette.text.primary}`, outlineOffset: 2 },
       }}>
-      {contextNotice}
-      {!hasMessages && (
-        <Typography variant="body2" color="text.secondary">
-          Tip: Keep conversations focused. Start a new conversation when switching topics for better results.
-        </Typography>
-      )}
-      <Box
-        sx={{ display: "flex", alignItems: "center", cursor: "pointer", userSelect: "none" }}
-        onClick={() => setOptionsOpen((v) => !v)}>
-        <Typography variant="body2" color="text.secondary">
-          Options{" "}
-          <Box component="span" sx={{ opacity: 0.8 }}>
-            ({verbosity}, {instructionsSummary})
+      {icon}
+    </IconButton>
+  );
+
+  const inputForm = (
+    <Box
+      sx={{
+        width: "100%",
+        maxWidth: COLUMN_WIDTH,
+        mx: "auto",
+        px: hasMessages ? COLUMN_PADDING : 0,
+        pb: hasMessages && disclaimerInContent ? 1 : 0,
+        flexShrink: 0,
+      }}>
+      {contextNotice && <Box sx={{ mb: 1 }}>{contextNotice}</Box>}
+      <Paper
+        component="form"
+        variant="outlined"
+        onSubmit={handleSubmit}
+        sx={{
+          px: 0.75,
+          pt: 1,
+          pb: 0.5,
+          borderRadius: "20px",
+          backgroundImage: "none",
+          bgcolor: theme.palette.mode === "dark" ? "grey.900" : "background.paper",
+          borderColor: theme.palette.mode === "dark" ? "grey.700" : "grey.400",
+          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.08)",
+          transition: theme.transitions.create("border-color", { duration: 150 }),
+          "&:focus-within": { borderColor: theme.palette.mode === "dark" ? "primary.light" : "primary.main" },
+        }}>
+        {pendingAttachments.length > 0 && (
+          <Box sx={{ px: 0.5 }}>
+            <PendingAttachments
+              attachments={pendingAttachments}
+              onRemove={removeAttachment}
+              disabled={isLoading}
+            />
           </Box>
-        </Typography>
-        {optionsOpen ? (
-          <ExpandLessIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-        ) : (
-          <ExpandMoreIcon sx={{ fontSize: 18, color: "text.secondary" }} />
         )}
-      </Box>
-      <Collapse in={optionsOpen}>
+        <InputBase
+          fullWidth
+          multiline
+          minRows={hasMessages ? 1 : 2}
+          maxRows={isMobile ? 6 : 10}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onPaste={handlePaste}
+          placeholder={
+            pendingAttachments.length > 0
+              ? "Add a message (optional)..."
+              : isMobile && hasMessages
+                ? "Ask a follow-up..."
+                : placeholder
+          }
+          disabled={isLoading}
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSubmit(e);
+            }
+          }}
+          inputProps={{ "aria-label": "Message" }}
+          sx={{ px: 1.25, py: 0, fontSize: "1rem", lineHeight: 1.5 }}
+        />
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 0.5 }}>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileSelect}
+            accept="image/*,.tsv,.csv,.txt,.xlsx,.xls"
+            multiple
+            style={{ display: "none" }}
+          />
+          <IconButton
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isLoading}
+            aria-label="Attach files"
+            title="Attach files (images, TSV, CSV, TXT, Excel)"
+            sx={{ width: 34, height: 34, flexShrink: 0 }}>
+            <AttachFileIcon sx={{ fontSize: 20 }} />
+          </IconButton>
+          <ButtonBase
+            onClick={(e) => setOptionsAnchor(e.currentTarget)}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(optionsAnchor)}
+            sx={{
+              minWidth: 0,
+              height: 30,
+              px: 1,
+              gap: 0.5,
+              borderRadius: "15px",
+              color: "text.secondary",
+              "&:hover, &[aria-expanded=true]": { bgcolor: "action.hover" },
+              "&.Mui-focusVisible": { outline: "2px solid", outlineOffset: -2 },
+            }}>
+            <TuneIcon sx={{ fontSize: 18, display: { xs: "none", sm: "block" } }} />
+            <Typography variant="body2" component="span" noWrap>
+              Options{" "}
+              <Box component="span" sx={{ opacity: 0.8 }}>
+                ({verbosity}, {instructionsSummary})
+              </Box>
+            </Typography>
+            <ExpandMoreIcon sx={{ fontSize: 18 }} />
+          </ButtonBase>
+          <Box sx={{ flex: 1 }} />
+          {isLoading
+            ? sendButton("Stop", <StopIcon fontSize="small" />, { onClick: handleStop })
+            : wasStopped
+              ? sendButton("Continue", <ContinueIcon fontSize="small" />, {
+                  onClick: handleContinue,
+                  green: true,
+                })
+              : sendButton("Send", <SendIcon fontSize="small" />, { type: "submit", disabled: !canSend })}
+        </Box>
+      </Paper>
+      <Popover
+        open={Boolean(optionsAnchor)}
+        anchorEl={optionsAnchor}
+        onClose={closeOptions}
+        anchorOrigin={{ vertical: "top", horizontal: "left" }}
+        transformOrigin={{ vertical: "bottom", horizontal: "left" }}
+        slotProps={{
+          paper: {
+            role: "dialog",
+            "aria-label": "Options",
+            sx: { p: 2, width: 480, maxWidth: "calc(100vw - 24px)", borderRadius: 2 },
+          },
+        }}>
         <Box sx={{ display: "flex", flexDirection: "column" }}>
           <OptionRow
             label="Answer"
@@ -1424,8 +1574,13 @@ export const LLMChat = ({
             }>
             <Select
               size="small"
+              displayEmpty
               value={instructionSetId ?? ""}
-              onChange={(e) => handleInstructionSetChange(e.target.value)}
+              onChange={(e) => {
+                // the management dialog would otherwise open underneath the options
+                if (e.target.value === MANAGE_INSTRUCTIONS_VALUE) closeOptions();
+                handleInstructionSetChange(e.target.value);
+              }}
               inputProps={{ "aria-label": "Instructions" }}
               sx={{
                 fontSize: "0.875rem",
@@ -1517,7 +1672,7 @@ export const LLMChat = ({
         </Box>
         {contextUsage && (
           <Tooltip title="How much of the model's context window this conversation fills. Past a budget the server clears old tool results from the model's view, keeping the last two turns; past half, a new chat answers better" arrow placement="top">
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                 Conversation context
               </Typography>
@@ -1534,7 +1689,7 @@ export const LLMChat = ({
             </Box>
           </Tooltip>
         )}
-      </Collapse>
+      </Popover>
       <InstructionsDialog
         open={instructionsDialogOpen}
         onClose={() => {
@@ -1549,99 +1704,25 @@ export const LLMChat = ({
         onClose={() => setMemoryDialogOpen(false)}
         projectId={projectId ?? null}
       />
-      <PendingAttachments
-        attachments={pendingAttachments}
-        onRemove={removeAttachment}
-        disabled={isLoading}
-      />
-      <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileSelect}
-          accept="image/*,.tsv,.csv,.txt,.xlsx,.xls"
-          multiple
-          style={{ display: "none" }}
-        />
-        <IconButton
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isLoading}
-          sx={{ mb: 0.5 }}
-          title="Attach files (images, TSV, CSV, TXT, Excel)">
-          <AttachFileIcon />
-        </IconButton>
-        <TextField
-          fullWidth
-          multiline
-          minRows={isMobile && !hasMessages ? 6 : 1}
-          maxRows={isMobile && !hasMessages ? 10 : 4}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onPaste={handlePaste}
-          placeholder={pendingAttachments.length > 0 ? "Add a message (optional)..." : placeholder}
-          disabled={isLoading}
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmit(e);
-            }
-          }}
-        />
-        {!isMobile && (isLoading ? (
-          <Button
-            variant="contained"
-            onClick={handleStop}
-            sx={{ minWidth: 100 }}>
-            <StopIcon />
-          </Button>
-        ) : wasStopped ? (
-          <Button
-            variant="contained"
-            color="success"
-            onClick={handleContinue}
-            sx={{ minWidth: 100 }}>
-            <ContinueIcon />
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={!canSend}
-            sx={{ minWidth: 100 }}>
-            <SendIcon />
-          </Button>
-        ))}
-      </Box>
-      {isMobile && (
-        <Box sx={{ mt: 1 }}>
-          {isLoading ? (
-            <Button
-              variant="contained"
-              onClick={handleStop}
-              fullWidth>
-              <StopIcon />
-            </Button>
-          ) : wasStopped ? (
-            <Button
-              variant="contained"
-              color="success"
-              onClick={handleContinue}
-              fullWidth>
-              <ContinueIcon />
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={!canSend}
-              fullWidth>
-              <SendIcon />
-            </Button>
-          )}
-        </Box>
-      )}
-    </Paper>
+    </Box>
+  );
+
+  const disclaimerLine = disclaimerInContent ? null : (
+    <Tooltip title={DISCLAIMER}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        noWrap
+        tabIndex={0}
+        sx={{ display: "block", textAlign: "center", mx: "auto", px: 1, lineHeight: "22px", flexShrink: 0, cursor: "help" }}>
+        {DISCLAIMER_SHORT}
+      </Typography>
+    </Tooltip>
+  );
+  const disclaimerText = disclaimerInContent && (
+    <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 3, mb: 1, textAlign: "center" }}>
+      {DISCLAIMER}
+    </Typography>
   );
 
   const dropZoneOverlay = isDragging && (
@@ -1665,53 +1746,66 @@ export const LLMChat = ({
     </Box>
   );
 
-  // empty state: input at top center
   if (!hasMessages) {
     return (
       <Box
-        sx={{ display: "flex", flexDirection: "column", height, alignItems: "center", position: "relative", overflow: "auto" }}
+        sx={{ display: "flex", flexDirection: "column", height, position: "relative" }}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}>
         {dropZoneOverlay}
-        {errorBanner}
-        {!readOnly && inputForm}
+        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", px: COLUMN_PADDING }}>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              maxWidth: 800,
+              mx: "auto",
+              pt: { xs: 1.5, md: "clamp(16px, 9vh, 120px)" },
+              pb: 2,
+            }}>
+            {!isMobile && !isShort && frontPageHeader && <Box sx={{ mb: 3 }}>{frontPageHeader}</Box>}
+            {errorBanner}
+            {!readOnly && inputForm}
+            {!readOnly && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1, px: 1 }}>
+                Tip: Keep conversations focused. Start a new conversation when switching topics for better results.
+              </Typography>
+            )}
 
-        {/* example questions */}
-        {!readOnly && exampleQuestions && exampleQuestions.length > 0 && (
-          <Box sx={{ mt: 3, maxWidth: 800, width: "100%" }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Try asking:
-            </Typography>
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {exampleQuestions.map((question, index) => (
-                <Chip
-                  key={index}
-                  label={question}
-                  onClick={() => sendMessage(question)}
-                  disabled={isLoading}
-                  sx={{
-                    height: "auto",
-                    py: 1,
-                    px: 0.5,
-                    borderRadius: 1,
-                    "& .MuiChip-label": {
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                    },
-                    cursor: "pointer",
-                    "&:hover": {
-                      bgcolor: theme.palette.action.hover,
-                    },
-                  }}
-                  variant="outlined"
-                />
-              ))}
-            </Box>
+            {!readOnly && exampleQuestions && exampleQuestions.length > 0 && (
+              <Box sx={{ mt: 3 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, px: 1 }}>
+                  Try asking:
+                </Typography>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                  {exampleQuestions.map((question, index) => (
+                    <Chip
+                      key={index}
+                      label={question}
+                      onClick={() => sendMessage(question)}
+                      disabled={isLoading}
+                      sx={{
+                        height: "auto",
+                        justifyContent: "flex-start",
+                        py: 1,
+                        borderRadius: 2,
+                        fontSize: "0.875rem",
+                        lineHeight: 1.43,
+                        "& .MuiChip-label": { whiteSpace: "normal", textAlign: "left" },
+                      }}
+                      variant="outlined"
+                    />
+                  ))}
+                </Box>
+              </Box>
+            )}
+            {!readOnly && frontPageExtra}
+            {disclaimerText}
           </Box>
-        )}
-        {!readOnly && frontPageExtra}
+        </Box>
+        {disclaimerLine}
       </Box>
     );
   }
@@ -1725,143 +1819,147 @@ export const LLMChat = ({
       onDragOver={handleDragOver}
       onDrop={handleDrop}>
       {dropZoneOverlay}
-      {/* messages area */}
-      <Paper
-        ref={messagesContainerRef}
-        onScroll={handleScroll}
-        sx={{
-          flex: 1,
-          p: 2,
-          mb: 2,
-          overflow: "auto",
-          bgcolor: theme.palette.mode === "dark" ? "grey.900" : "grey.50",
-          position: "relative",
-        }}>
-        {messages.map((message, index) => (
-          <Box
-            key={message.id || index}
-            sx={{
-              mb: 2,
-              display: "flex",
-              justifyContent: message.role === "user" ? "flex-end" : "flex-start",
-            }}>
-            <Box sx={{ maxWidth: "80%" }}>
-              <Paper
-                sx={{
-                  p: 2,
-                  bgcolor:
-                    message.role === "user"
-                      ? theme.palette.primary.main
-                      : theme.palette.background.paper,
-                  color:
-                    message.role === "user"
-                      ? theme.palette.primary.contrastText
-                      : theme.palette.text.primary,
-                }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: "bold",
-                    mb: 1,
-                    display: "block",
-                    opacity: 0.8,
-                  }}>
-                  {message.role === "user" ? "You" : APP_NAME}
-                  {message.role === "assistant" && messageNote(message) && (
-                    <Box
-                      component="span"
-                      sx={{ fontWeight: "normal", ml: 1, opacity: 0.75 }}>
-                      {messageNote(message)}
+      <Box sx={{ flex: 1, minHeight: 0, position: "relative" }}>
+        <Box
+          ref={messagesContainerRef}
+          onScroll={handleScroll}
+          // positioned, so that absolute content inside scrolls here instead of growing the shell
+          sx={{ height: "100%", overflow: "auto", position: "relative" }}>
+          <Box sx={{ maxWidth: COLUMN_WIDTH, mx: "auto", px: COLUMN_PADDING, pt: 2, pb: 1 }}>
+            {messages.map((message, index) => {
+              const isUser = message.role === "user";
+              return (
+                <Box key={message.id || index} sx={{ mb: 3 }}>
+                  <Box
+                    sx={
+                      isUser
+                        ? {
+                            width: "fit-content",
+                            maxWidth: { xs: "92%", md: `min(80%, ${PROSE_WIDTH})` },
+                            ml: "auto",
+                            px: 2,
+                            py: 1.25,
+                            borderRadius: "18px",
+                            bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.200",
+                          }
+                        : undefined
+                    }>
+                    {isUser ? (
+                      <Box component="span" sx={visuallyHidden}>
+                        You
+                      </Box>
+                    ) : (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block", mb: 0.5, fontWeight: "bold" }}>
+                        {APP_NAME}
+                        {message.role === "assistant" && messageNote(message) && (
+                          <Box component="span" sx={{ fontWeight: "normal", ml: 1 }}>
+                            {messageNote(message)}
+                          </Box>
+                        )}
+                      </Typography>
+                    )}
+                    {/* covers the session becoming unfiled after the memory event already
+                        set usedMemory (e.g. removed from the project while the chat stays open) */}
+                    {message.role === "assistant" && message.usedMemory && projectId && (
+                      <Chip
+                        icon={<PsychologyIcon />}
+                        label={`Used ${memoryProjectName ?? "project"} memory`}
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setMemoryDialogOpen(true)}
+                        sx={{ mb: 1 }}
+                      />
+                    )}
+                    {message.attachments && message.attachments.length > 0 && (
+                      <MessageAttachments
+                        attachments={message.attachments}
+                        isUserMessage={message.role === "user"}
+                      />
+                    )}
+                    <Box sx={markdownStyles}>
+                      {message.content ? (
+                        <MessageContent
+                          content={message.content}
+                          rehypePlugins={message.role === "assistant" ? messageRehypePlugins : undefined}
+                        />
+                      ) : message.attachments && message.attachments.length > 0 ? null : (
+                        <Typography variant="body2" color="text.secondary" fontStyle="italic">
+                          ...
+                        </Typography>
+                      )}
+                      {isLoading && message.role === "assistant" && index === messages.length - 1 && message.content && (
+                        <Box
+                          component="span"
+                          sx={{
+                            display: "inline-block",
+                            width: 8,
+                            height: 8,
+                            borderRadius: "50%",
+                            backgroundColor: "primary.main",
+                            ml: 0.5,
+                            verticalAlign: "middle",
+                            animation: "pulse 1.2s ease-in-out infinite",
+                            "@keyframes pulse": {
+                              "0%, 100%": { opacity: 0.3 },
+                              "50%": { opacity: 1 },
+                            },
+                          }}
+                        />
+                      )}
                     </Box>
-                  )}
-                </Typography>
-                {/* covers the session becoming unfiled after the memory event already
-                    set usedMemory (e.g. removed from the project while the chat stays open) */}
-                {message.role === "assistant" && message.usedMemory && projectId && (
-                  <Chip
-                    icon={<PsychologyIcon />}
-                    label={`Used ${memoryProjectName ?? "project"} memory`}
-                    size="small"
-                    variant="outlined"
-                    onClick={() => setMemoryDialogOpen(true)}
-                    sx={{ mb: 1 }}
-                  />
-                )}
-                {message.attachments && message.attachments.length > 0 && (
-                  <MessageAttachments
-                    attachments={message.attachments}
-                    isUserMessage={message.role === "user"}
-                  />
-                )}
-                <Box sx={markdownStyles}>
-                  {message.content ? (
-                    <MessageContent
-                      content={message.content}
-                      rehypePlugins={message.role === "assistant" ? messageRehypePlugins : undefined}
-                    />
-                  ) : message.attachments && message.attachments.length > 0 ? null : (
-                    <Typography variant="body2" color="text.secondary" fontStyle="italic">
-                      ...
-                    </Typography>
-                  )}
-                  {isLoading && message.role === "assistant" && index === messages.length - 1 && message.content && (
-                    <Box
-                      component="span"
-                      sx={{
-                        display: "inline-block",
-                        width: 8,
-                        height: 8,
-                        borderRadius: "50%",
-                        backgroundColor: "primary.main",
-                        ml: 0.5,
-                        verticalAlign: "middle",
-                        animation: "pulse 1.2s ease-in-out infinite",
-                        "@keyframes pulse": {
-                          "0%, 100%": { opacity: 0.3 },
-                          "50%": { opacity: 1 },
-                        },
-                      }}
-                    />
-                  )}
+                  </Box>
                 </Box>
-              </Paper>
-            </Box>
+              );
+            })}
+
+            {/* before the first token, and again whenever the model goes back to reasoning
+                mid-response — the latter is otherwise a silent gap */}
+            {isLoading && (isThinking || messages[messages.length - 1]?.content === "") && (
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
+                <CircularProgress size={20} />
+                <Typography variant="body2" color="text.secondary">
+                  Thinking...
+                </Typography>
+              </Box>
+            )}
+
+            {disclaimerText}
+            <div ref={messagesEndRef} />
           </Box>
-        ))}
-
-        {/* before the first token, and again whenever the model goes back to reasoning
-            mid-response — the latter is otherwise a silent gap */}
-        {isLoading && (isThinking || messages[messages.length - 1]?.content === "") && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-            <CircularProgress size={20} />
-            <Typography variant="body2" color="text.secondary">
-              Thinking...
-            </Typography>
-          </Box>
-        )}
-
-        <div ref={messagesEndRef} />
-
-        {!shouldAutoScroll && messages.length > 0 && (
+        </Box>
+        {!shouldAutoScroll && (
           <Fab
             size="small"
-            color="primary"
+            aria-label="Scroll to the latest message"
             onClick={scrollToBottom}
             sx={{
-              position: "sticky",
+              position: "absolute",
               bottom: 8,
               left: "50%",
               transform: "translateX(-50%)",
+              width: 36,
+              height: 36,
+              minHeight: 36,
+              color: "text.primary",
+              bgcolor: "background.paper",
+              border: 1,
+              borderColor: "divider",
+              boxShadow: 2,
+              "&:hover": { bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.100" },
             }}>
-            <ArrowDownIcon />
+            <ArrowDownIcon fontSize="small" />
           </Fab>
         )}
-      </Paper>
+      </Box>
 
-      {errorBanner}
-
-
+      {errorBanner && (
+        <Box sx={{ width: "100%", maxWidth: COLUMN_WIDTH, mx: "auto", px: COLUMN_PADDING }}>{errorBanner}</Box>
+      )}
       {!readOnly && inputForm}
+      {disclaimerLine}
     </Box>
   );
 };

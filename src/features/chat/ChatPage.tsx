@@ -1,24 +1,13 @@
-import { useState, useEffect, useCallback, useRef, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
-import { Box, Typography, CircularProgress, Button, Chip, Drawer, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Popover, Alert, Tooltip, useMediaQuery, useTheme } from "@mui/material";
-import { VisibilityOff, Share as ShareIcon, LinkOff as LinkOffIcon, ForkRight as ForkRightIcon, FileDownload as FileDownloadIcon, Star as StarIcon, StarBorder as StarBorderIcon, DriveFileMove as DriveFileMoveIcon } from "@mui/icons-material";
-import MenuIcon from "@mui/icons-material/Menu";
+import { Box, Typography, CircularProgress, Button, Chip, IconButton, ListItemIcon, Menu, MenuItem, Popover, Alert, Skeleton, Tooltip, useMediaQuery, useTheme } from "@mui/material";
+import { Add as AddIcon, VisibilityOff, VisibilityOffOutlined as SecretIcon, Share as ShareIcon, LinkOff as LinkOffIcon, ForkRight as ForkRightIcon, FileDownload as FileDownloadIcon, Star as StarIcon, StarBorder as StarBorderIcon, DriveFileMove as DriveFileMoveIcon } from "@mui/icons-material";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import finnGenieLogo from "../../assets/finngenie-leonardo-gemini-2.5-flash-recraft-vectorized-claude-cropped.svg";
 import { APP_NAME } from "../../config/appName";
-import { SHOW_TOOLS_BUTTON } from "../../config/showToolsButton";
+import { AppShell } from "../page/AppShell";
 import { LLMChat } from "./LLMChat";
 import { ChatHistorySidebar } from "./ChatHistorySidebar";
-import { FeedbackDialog } from "./FeedbackDialog";
-import { AboutDialog } from "./AboutDialog";
-import McpTokenDialog from "../page/McpTokenDialog";
-import { DatasetsDialog } from "./DatasetsDialog";
-import { ToolsDialog } from "./ToolsDialog";
-import { SchemaDrawer } from "./SchemaDrawer";
-import { AccessGrantDialog } from "./AccessGrantDialog";
-import { useAuth } from "../../store/useAuth";
-import { useSchema } from "./schemaApi";
-import { useSchemaHashRoute } from "./useSchemaHashRoute";
 import {
   listSessions,
   createSession,
@@ -47,18 +36,16 @@ import { useChatOptionsStore } from "./useChatOptions";
 import { useInstructionSetsStore } from "./useInstructionSets";
 
 /**
- * Standalone chat page with history sidebar and config editor.
- * Three-column layout: [Sidebar 280px] [Chat flex:1] [Config 600px]
+ * Standalone chat page: the conversation, with the history in the app shell's sidebar.
  */
 const ChatPage = () => {
   const { sessionId: urlSessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const theme = useTheme();
+  // where the sidebar is a drawer, and New Chat with it
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  // landscape phones: viewport is too short to fit two header rows and the disclaimer
-  // alongside a usable chat, so trim the non-essential chrome to give the chat room.
-  // the disclaimer is also dropped on portrait phones (isMobile) for the same reason
-  const isShort = useMediaQuery("(max-height: 500px)");
+  // where the labelled conversation actions no longer fit beside the title
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeSession, setActiveSession] = useState<SessionDetail | null>(null);
@@ -68,19 +55,12 @@ const ChatPage = () => {
   // messages with attachment previews loaded
   const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
 
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
-  const [tokensOpen, setTokensOpen] = useState(false);
   const [isSecretChat, setIsSecretChat] = useState(false);
   // client-only conversation id for secret chats: never persisted, sent purely so
   // distinct secret conversations can be counted from logs (like normal sessionId)
   const [secretSessionId, setSecretSessionId] = useState<string | null>(null);
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null);
   const [actionMenuAnchorEl, setActionMenuAnchorEl] = useState<HTMLElement | null>(null);
-  const [datasetsOpen, setDatasetsOpen] = useState(false);
-  // the temporary-access button: null for everyone but admins of a deployment that configured it
-  const { accessGrants } = useAuth();
-  const [accessGrantOpen, setAccessGrantOpen] = useState(false);
   const wrapped = useWrapped();
   const { projects, create: createProject, rename: renameProject, remove: removeProject, reload: reloadProjects } = useProjects();
   // the project of the conversation in view, so the sidebar keeps its section open and a move
@@ -91,18 +71,10 @@ const ChatPage = () => {
   // the sidebar's "Project memory" item; null keeps the dialog closed
   const [memoryProjectId, setMemoryProjectId] = useState<string | null>(null);
   const [topMoveAnchorEl, setTopMoveAnchorEl] = useState<HTMLElement | null>(null);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  // hash-based deep linking for SchemaDrawer; known view names come from the cached schema
-  const { data: schemaData } = useSchema();
-  const knownSchemaViews = useMemo(
-    () => schemaData?.tables.map((t) => t.name),
-    [schemaData],
-  );
-  const schemaRoute = useSchemaHashRoute(knownSchemaViews);
   const [sharePopoverOpen, setSharePopoverOpen] = useState(false);
   const shareButtonRef = useRef<HTMLSpanElement>(null);
+  const actionMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
 
   // track current messages for saving
   const currentMessagesRef = useRef<ChatMessage[]>([]);
@@ -858,377 +830,199 @@ const ChatPage = () => {
     loadAttachmentPreviews(activeSession.id, messages).then(setLoadedMessages);
   }, [activeSession, loadAttachmentPreviews]);
 
-  return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 64px)" }}>
-      {/* header row */}
-      <Box sx={{ display: "flex" }}>
-        <Box sx={{ width: 280, flexShrink: 0, borderColor: "divider", display: { xs: "none", md: "block" } }} />
-        <Box sx={{ flex: 1, p: { xs: 1, md: 2 }, pb: 0 }}>
-          <Box
-            sx={{
-              mb: { xs: 0.5, md: 2 },
-              display: "flex",
-              flexDirection: "row",
-              alignItems: { xs: "center", md: "flex-start" },
-              gap: { xs: 1, md: 2 },
-            }}
-          >
-            <IconButton
-              aria-label="Open chat history"
-              onClick={() => setMobileDrawerOpen(true)}
-              edge="start"
-              size="small"
-              sx={{ display: { xs: "inline-flex", md: "none" } }}
-            >
-              <MenuIcon />
-            </IconButton>
-            <Box
-              component="img"
-              src={finnGenieLogo}
-              alt={APP_NAME}
-              onClick={handleGoHome}
-              sx={{ height: { xs: 28, md: 60 }, flexShrink: 0, cursor: "pointer" }}
-            />
-            <Box
-              sx={{
-                minWidth: 0,
-                flex: 1,
-                display: { xs: "flex", md: "block" },
-                alignItems: { xs: "center", md: "stretch" },
-                gap: { xs: 1, md: 0 },
-              }}
-            >
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: { xs: 1, md: 2 },
-                  minWidth: 0,
-                  flex: { xs: 1, md: "0 1 auto" },
-                }}
-              >
-                <Typography
-                  variant={isMobile ? "h6" : "h5"}
-                  noWrap={isMobile}
-                  sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}
-                >
-                  {isSecretChat ? "Secret Chat" : activeSession?.title || APP_NAME}
-                </Typography>
-                {isSecretChat && (
-                  <Chip
-                    icon={<VisibilityOff sx={{ fontSize: 16 }} />}
-                    label="Not Saved"
-                    color="warning"
-                    size="small"
-                  />
-                )}
-                {/* a pin only holds a conversation in its project's memory window, so an
-                    unfiled conversation offers none */}
-                {activeSession?.isOwner && activeSessionId && !isSecretChat && activeSession.projectId && (
-                  <Tooltip title={activeSessionPinned ? "Kept in project memory" : "Keep in project memory"}>
-                    <IconButton size="small" onClick={handleTogglePin} aria-label={activeSessionPinned ? "unpin" : "pin"}>
-                      {activeSessionPinned ? <StarIcon fontSize="small" /> : <StarBorderIcon fontSize="small" />}
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {activeSession?.isOwner && activeSessionId && !isSecretChat && (
-                  <span ref={shareButtonRef}>
-                    {activeSession.shared ? (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<LinkOffIcon />}
-                        onClick={handleUnshare}
-                      >
-                        Unshare
-                      </Button>
-                    ) : (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<ShareIcon />}
-                        onClick={handleShare}
-                      >
-                        Share
-                      </Button>
-                    )}
-                  </span>
-                )}
-                {activeSession && !activeSession.isOwner && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<ForkRightIcon />}
-                    onClick={handleFork}
-                  >
-                    Fork to continue
-                  </Button>
-                )}
-                {currentMessageCount > 0 && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<FileDownloadIcon />}
-                    onClick={(e) => setExportMenuAnchor(e.currentTarget)}
-                  >
-                    Export
-                  </Button>
-                )}
-                {activeSessionId && !isSecretChat && activeSession?.isOwner && projects.length > 0 && (
-                  <Tooltip title="File this conversation in a project">
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<DriveFileMoveIcon />}
-                      onClick={(e) => setTopMoveAnchorEl(e.currentTarget)}
-                    >
-                      {"Move to\u2026"}
-                    </Button>
-                  </Tooltip>
-                )}
-              </Box>
+  const isOwnChat = Boolean(activeSession?.isOwner && activeSessionId && !isSecretChat);
+  const canMove = isOwnChat && projects.length > 0;
+  const canExport = currentMessageCount > 0;
+  const inConversation = isSecretChat || Boolean(activeSessionId);
+  const titleActionSx = { textTransform: "none", color: "text.secondary", flexShrink: 0 } as const;
 
-              {(() => {
-                const actions: Array<{
-                  key: string;
-                  label: string;
-                  icon?: ReactNode;
-                  tooltip?: string;
-                  onClick: (e: ReactMouseEvent<HTMLElement>) => void;
-                  // drawn to stand out from the informational buttons: it changes who can log in
-                  highlight?: boolean;
-                }> = [
-                  { key: "about", label: "About", onClick: () => setAboutOpen(true) },
-                  { key: "feedback", label: "Feedback", onClick: () => setFeedbackOpen(true) },
-                  { key: "tokens", label: "MCP/API Keys", onClick: () => setTokensOpen(true) },
-                  { key: "datasets", label: "Datasets", onClick: () => setDatasetsOpen(true) },
-                  ...(SHOW_TOOLS_BUTTON
-                    ? [
-                        {
-                          key: "tools",
-                          label: "Tools",
-                          tooltip: "What the assistant can call",
-                          onClick: () => setToolsOpen(true),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: "tables",
-                    label: "Tables",
-                    tooltip: "Database tables",
-                    onClick: () => schemaRoute.openEmpty(),
-                  },
-                  ...(accessGrants
-                    ? [
-                        {
-                          key: "access-grant",
-                          label: accessGrants.label,
-                          tooltip: "Grant temporary access",
-                          onClick: () => setAccessGrantOpen(true),
-                          highlight: true,
-                        },
-                      ]
-                    : []),
-                ];
-
-                return (
-                  <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: { xs: 0.5, md: 1 }, mt: { xs: 0, md: 1 }, flexShrink: 0 }}>
-                    {isMobile ? (
-                      <>
-                        <IconButton
-                          aria-label="More actions"
-                          size="small"
-                          onClick={(e) => setActionMenuAnchorEl(e.currentTarget)}
-                        >
-                          <MoreVertIcon />
-                        </IconButton>
-                        <Menu
-                          anchorEl={actionMenuAnchorEl}
-                          open={Boolean(actionMenuAnchorEl)}
-                          onClose={() => setActionMenuAnchorEl(null)}
-                        >
-                          {actions.map((a) => (
-                            <MenuItem
-                              key={a.key}
-                              onClick={(e) => {
-                                a.onClick(e);
-                                setActionMenuAnchorEl(null);
-                              }}
-                            >
-                              {a.icon && <ListItemIcon>{a.icon}</ListItemIcon>}
-                              <ListItemText primaryTypographyProps={a.highlight ? { fontWeight: 600 } : undefined}>
-                                {a.label}
-                              </ListItemText>
-                            </MenuItem>
-                          ))}
-                        </Menu>
-                      </>
-                    ) : (
-                      actions.map((a) => {
-                        const btn = (
-                          <Button
-                            key={a.key}
-                            size="small"
-                            variant={a.highlight ? "contained" : undefined}
-                            color={a.highlight ? "secondary" : undefined}
-                            startIcon={a.icon}
-                            onClick={a.onClick}
-                          >
-                            {a.label}
-                          </Button>
-                        );
-                        return a.tooltip ? (
-                          <Tooltip key={a.key} title={a.tooltip}>
-                            {btn}
-                          </Tooltip>
-                        ) : (
-                          btn
-                        );
-                      })
-                    )}
-                  </Box>
-                );
-              })()}
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-
-      {/* content row */}
-      <Box sx={{ display: "flex", flex: 1, minHeight: 0 }}>
-        {/* sidebar: permanent on >= md */}
-        <Box
-          sx={{
-            width: 280,
-            flexShrink: 0,
-            borderRight: 1,
-            borderColor: "divider",
-            overflow: "hidden",
-            display: { xs: "none", md: "block" },
-          }}>
-          <ChatHistorySidebar
-            sessions={sessions}
-            activeSessionId={activeSessionId}
-            onSelectSession={handleSelectSession}
-            onNewChat={handleNewChat}
-            onNewSecretChat={handleNewSecretChat}
-            onDeleteSession={handleDeleteSession}
-            onTogglePinSession={handleTogglePinSession}
-            loading={loading}
-            projects={projects}
-            currentProjectId={currentProjectId}
-            onNewChatInProject={(projectId) => handleNewChat(projectId)}
-            onCreateProject={createProject}
-            onRenameProject={renameProject}
-            onDeleteProject={handleDeleteProject}
-            onMoveSession={handleMoveSession}
-            onOpenProjectMemory={setMemoryProjectId}
-          />
-        </Box>
-        {/* sidebar: temporary drawer on < md */}
-        {isMobile && (
-          <Drawer
-            anchor="left"
-            variant="temporary"
-            open={mobileDrawerOpen}
-            onClose={() => setMobileDrawerOpen(false)}
-            ModalProps={{ keepMounted: true }}
-            PaperProps={{ sx: { width: 280 } }}
-          >
-            <ChatHistorySidebar
-              sessions={sessions}
-              activeSessionId={activeSessionId}
-              onSelectSession={handleSelectSession}
-              onNewChat={handleNewChat}
-              onNewSecretChat={handleNewSecretChat}
-              onDeleteSession={handleDeleteSession}
-              onTogglePinSession={handleTogglePinSession}
-              loading={loading}
-              onAfterSelect={() => setMobileDrawerOpen(false)}
-              projects={projects}
-              currentProjectId={currentProjectId}
-              onNewChatInProject={(projectId) => handleNewChat(projectId)}
-              onCreateProject={createProject}
-              onRenameProject={renameProject}
-              onDeleteProject={handleDeleteProject}
-              onMoveSession={handleMoveSession}
-              onOpenProjectMemory={setMemoryProjectId}
-            />
-          </Drawer>
+  const topBar = (
+    <>
+      <Typography component="h1" noWrap sx={{ minWidth: 0, fontSize: "1rem", fontWeight: 600 }}>
+        {isSecretChat ? (
+          "Secret Chat"
+        ) : !inConversation ? (
+          APP_NAME
+        ) : sessionLoading ? (
+          <Skeleton width={220} />
+        ) : (
+          activeSession?.title || "New conversation"
         )}
-
-        {/* main chat area */}
-        <Box
-          sx={{
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            flexDirection: "column",
-            p: 2,
-            pt: 0,
-          }}>
-          {sessionError ? (
-            <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Alert severity="warning">{sessionError}</Alert>
-            </Box>
-          ) : sessionLoading ? (
-            <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <CircularProgress />
-            </Box>
-          ) : (
-            <Box sx={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-              {activeSession && !activeSession.isOwner && (
-                <Alert severity="info" sx={{ mb: 1 }}>
-                  This is a shared chat. You are viewing it in read-only mode.
-                </Alert>
-              )}
-              <LLMChat
-                key={chatKey}
-                sessionId={isSecretChat ? secretSessionId : activeSessionId}
-                initialMessages={isSecretChat ? undefined : loadedMessages}
-                onMessagesChange={handleMessagesChange}
-                onEnsureSession={ensureSession}
-                onUserMessage={handleUserMessage}
-                onFirstExchange={handleFirstExchange}
-                onStreamingComplete={handleStreamingComplete}
-                activeTurn={isSecretChat ? null : activeSession?.activeTurn ?? null}
-                onResumeUnavailable={handleResumeUnavailable}
-                onNewChat={() =>
-                  isSecretChat ? handleNewSecretChat() : void handleNewChat(activeSessionProjectId)
-                }
-                placeholder="Ask about phenotypes, genes, variants..."
-                height="100%"
-                exampleQuestions={[
-                  "What do we know about the effects of rs200317762?",
-                  "What schizophrenia data do we have?",
-                  "Summarize findings on antimycotics use in FinnGen.",
-                  "How many unique fine-mapped protective loss-of-function variants do we have in FinnGen with PIP > 0.05, MAF < 0.05, p-value < 1e-10 and what phenotypes are they associated to?",
-                  "We've found that the variant chr2:9521321:A:G (ADAM17) confers risk to IBD. Does this variant colocalize with any molecular QTLs (eQTL, pQTL) that might indicate the function of this variant and what process might be implicated?",
-                ]}
-                frontPageExtra={wrapped && !isSecretChat ? <WrappedSection wrapped={wrapped} /> : undefined}
-                isSecretChat={isSecretChat}
-                projectId={isSecretChat ? null : activeSessionProjectId}
-                readOnly={activeSession ? !activeSession.isOwner : false}
-                initialInput={seedInput ?? storedDraft?.text}
-                initialAttachments={storedDraft?.attachments}
-                onDraftChange={handleDraftChange}
-              />
-            </Box>
-          )}
-        </Box>
-
-      </Box>
-
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ textAlign: "center", px: 2, py: 1, display: isMobile || isShort ? "none" : "block" }}
-      >
-        {APP_NAME} is an AI tool intended to assist exploration, not replace expert judgment. It may
-        generate incorrect or misleading information. Always validate findings against authoritative
-        sources before use in research.
       </Typography>
+      {isSecretChat && (
+        <Chip
+          icon={<VisibilityOff sx={{ fontSize: 16 }} />}
+          label="Not Saved"
+          color="warning"
+          size="small"
+        />
+      )}
+      {activeSession && !activeSession.isOwner && (
+        <Tooltip title="This is a shared chat. You are viewing it in read-only mode.">
+          <Chip label="Read-only" color="info" variant="outlined" size="small" tabIndex={0} />
+        </Tooltip>
+      )}
+      {/* a pin only holds a conversation in its project's memory window, so an
+          unfiled conversation offers none */}
+      {isOwnChat && activeSession?.projectId && (
+        <Tooltip title={activeSessionPinned ? "Kept in project memory" : "Keep in project memory"}>
+          <IconButton size="small" onClick={handleTogglePin} aria-label={activeSessionPinned ? "unpin" : "pin"}>
+            {activeSessionPinned ? <StarIcon fontSize="small" color="warning" /> : <StarBorderIcon fontSize="small" />}
+          </IconButton>
+        </Tooltip>
+      )}
+      <Box sx={{ flex: 1 }} />
+      {activeSession && !activeSession.isOwner && (
+        <Button
+          size="small"
+          variant="contained"
+          disableElevation
+          startIcon={<ForkRightIcon />}
+          onClick={handleFork}
+          sx={{ textTransform: "none", flexShrink: 0 }}>
+          {isPhone ? "Fork" : "Fork to continue"}
+        </Button>
+      )}
+      {!isPhone && (
+        <>
+          {isOwnChat && (
+            <span ref={shareButtonRef}>
+              {activeSession?.shared ? (
+                <Button size="small" startIcon={<LinkOffIcon />} onClick={handleUnshare} sx={titleActionSx}>
+                  Unshare
+                </Button>
+              ) : (
+                <Button size="small" startIcon={<ShareIcon />} onClick={handleShare} sx={titleActionSx}>
+                  Share
+                </Button>
+              )}
+            </span>
+          )}
+          {canMove && (
+            <Tooltip title="File this conversation in a project">
+              <Button
+                size="small"
+                startIcon={<DriveFileMoveIcon />}
+                onClick={(e) => setTopMoveAnchorEl(e.currentTarget)}
+                sx={titleActionSx}>
+                {"Move to\u2026"}
+              </Button>
+            </Tooltip>
+          )}
+          {canExport && (
+            <Button
+              size="small"
+              startIcon={<FileDownloadIcon />}
+              onClick={(e) => setExportMenuAnchor(e.currentTarget)}
+              sx={titleActionSx}>
+              Export
+            </Button>
+          )}
+        </>
+      )}
+      {/* on a phone Fork takes this room; New Chat is in the drawer */}
+      {isMobile && inConversation && !(isPhone && activeSession && !activeSession.isOwner) && (
+        <IconButton aria-label="New chat" onClick={() => void handleNewChat()}>
+          <AddIcon />
+        </IconButton>
+      )}
+      {isPhone && (isOwnChat || canExport) && (
+        <IconButton
+          ref={actionMenuButtonRef}
+          aria-label="Conversation actions"
+          aria-haspopup="menu"
+          onClick={(e) => setActionMenuAnchorEl(e.currentTarget)}>
+          <MoreVertIcon />
+        </IconButton>
+      )}
+    </>
+  );
+
+  const closeActionMenu = () => setActionMenuAnchorEl(null);
+
+  return (
+    <AppShell
+      kind="chat"
+      onHome={handleGoHome}
+      topBar={topBar}
+      topBarOnDesktop={inConversation}
+      railActions={[
+        { label: "New Chat", icon: <AddIcon fontSize="small" />, onClick: () => void handleNewChat() },
+        { label: "Secret Chat", icon: <SecretIcon fontSize="small" />, onClick: handleNewSecretChat },
+      ]}
+      sidebar={({ nav, onNavigate }) => (
+        <ChatHistorySidebar
+          nav={nav}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          onSelectSession={handleSelectSession}
+          onNewChat={handleNewChat}
+          onNewSecretChat={handleNewSecretChat}
+          onDeleteSession={handleDeleteSession}
+          onTogglePinSession={handleTogglePinSession}
+          loading={loading}
+          onAfterSelect={onNavigate}
+          projects={projects}
+          currentProjectId={currentProjectId}
+          onNewChatInProject={(projectId) => handleNewChat(projectId)}
+          onCreateProject={createProject}
+          onRenameProject={renameProject}
+          onDeleteProject={handleDeleteProject}
+          onMoveSession={handleMoveSession}
+          onOpenProjectMemory={setMemoryProjectId}
+        />
+      )}>
+      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        {sessionError ? (
+          <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Alert severity="warning">{sessionError}</Alert>
+          </Box>
+        ) : sessionLoading ? (
+          <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <LLMChat
+            key={chatKey}
+            sessionId={isSecretChat ? secretSessionId : activeSessionId}
+            initialMessages={isSecretChat ? undefined : loadedMessages}
+            onMessagesChange={handleMessagesChange}
+            onEnsureSession={ensureSession}
+            onUserMessage={handleUserMessage}
+            onFirstExchange={handleFirstExchange}
+            onStreamingComplete={handleStreamingComplete}
+            activeTurn={isSecretChat ? null : activeSession?.activeTurn ?? null}
+            onResumeUnavailable={handleResumeUnavailable}
+            onNewChat={() =>
+              isSecretChat ? handleNewSecretChat() : void handleNewChat(activeSessionProjectId)
+            }
+            placeholder="Ask about phenotypes, genes, variants..."
+            height="100%"
+            exampleQuestions={[
+              "What do we know about the effects of rs200317762?",
+              "What schizophrenia data do we have?",
+              "Summarize findings on antimycotics use in FinnGen.",
+              "How many unique fine-mapped protective loss-of-function variants do we have in FinnGen with PIP > 0.05, MAF < 0.05, p-value < 1e-10 and what phenotypes are they associated to?",
+              "We've found that the variant chr2:9521321:A:G (ADAM17) confers risk to IBD. Does this variant colocalize with any molecular QTLs (eQTL, pQTL) that might indicate the function of this variant and what process might be implicated?",
+            ]}
+            frontPageHeader={
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1.5 }}>
+                <Box component="img" src={finnGenieLogo} alt="" sx={{ height: 52 }} />
+                <Typography variant="h5" component="h1">
+                  {APP_NAME}
+                </Typography>
+              </Box>
+            }
+            frontPageExtra={wrapped && !isSecretChat ? <WrappedSection wrapped={wrapped} /> : undefined}
+            isSecretChat={isSecretChat}
+            projectId={isSecretChat ? null : activeSessionProjectId}
+            readOnly={activeSession ? !activeSession.isOwner : false}
+            initialInput={seedInput ?? storedDraft?.text}
+            initialAttachments={storedDraft?.attachments}
+            onDraftChange={handleDraftChange}
+          />
+        )}
+      </Box>
 
       <Menu
         anchorEl={exportMenuAnchor}
@@ -1272,29 +1066,50 @@ const ChatPage = () => {
         onClose={() => setMemoryProjectId(null)}
         projectId={memoryProjectId}
       />
-      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
-      <McpTokenDialog open={tokensOpen} onClose={() => setTokensOpen(false)} />
-      <DatasetsDialog open={datasetsOpen} onClose={() => setDatasetsOpen(false)} />
-      <ToolsDialog open={toolsOpen} onClose={() => setToolsOpen(false)} />
-      {accessGrants && (
-        <AccessGrantDialog
-          open={accessGrantOpen}
-          onClose={() => setAccessGrantOpen(false)}
-          label={accessGrants.label}
-          expiresAt={accessGrants.expiresAt}
-        />
-      )}
-      <SchemaDrawer
-        open={schemaRoute.open}
-        onClose={schemaRoute.close}
-        selectedView={schemaRoute.selectedView}
-        onSelectView={schemaRoute.openTo}
-        onShowOverview={schemaRoute.clearSelection}
-      />
+      <Menu
+        anchorEl={actionMenuAnchorEl}
+        open={Boolean(actionMenuAnchorEl)}
+        onClose={closeActionMenu}>
+        {isOwnChat && (
+          <MenuItem
+            onClick={() => {
+              closeActionMenu();
+              void (activeSession?.shared ? handleUnshare() : handleShare());
+            }}>
+            <ListItemIcon>
+              {activeSession?.shared ? <LinkOffIcon fontSize="small" /> : <ShareIcon fontSize="small" />}
+            </ListItemIcon>
+            {activeSession?.shared ? "Unshare" : "Share"}
+          </MenuItem>
+        )}
+        {canMove && (
+          <MenuItem
+            onClick={() => {
+              closeActionMenu();
+              setTopMoveAnchorEl(actionMenuButtonRef.current);
+            }}>
+            <ListItemIcon>
+              <DriveFileMoveIcon fontSize="small" />
+            </ListItemIcon>
+            {"Move to\u2026"}
+          </MenuItem>
+        )}
+        {canExport && (
+          <MenuItem
+            onClick={() => {
+              closeActionMenu();
+              setExportMenuAnchor(actionMenuButtonRef.current);
+            }}>
+            <ListItemIcon>
+              <FileDownloadIcon fontSize="small" />
+            </ListItemIcon>
+            {"Export\u2026"}
+          </MenuItem>
+        )}
+      </Menu>
       <Popover
         open={sharePopoverOpen}
-        anchorEl={shareButtonRef.current}
+        anchorEl={isPhone ? actionMenuButtonRef.current : shareButtonRef.current}
         onClose={() => setSharePopoverOpen(false)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
         transformOrigin={{ vertical: "top", horizontal: "left" }}
@@ -1305,7 +1120,7 @@ const ChatPage = () => {
           Chat URL copied to clipboard — share it with others!
         </Alert>
       </Popover>
-    </Box>
+    </AppShell>
   );
 };
 

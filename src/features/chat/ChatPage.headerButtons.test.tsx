@@ -33,8 +33,11 @@ const now = "2026-09-13T00:00:00Z";
 // MUI's Tooltip puts its title on the child as aria-label, so a wrapped button is found by its
 // tooltip, not its caption
 const MOVE_TO = "File this conversation in a project";
-const TOOLS = "What the assistant can call";
-const GRANT = "Grant temporary access";
+// a menu entry's name is its label followed by its hint
+const TOOLS = /What the assistant can call$/;
+const GRANT = /Grant temporary access$/;
+
+const openInfoMenu = () => fireEvent.click(screen.getByRole("button", { name: "Help and data" }));
 
 const wireProject = (id: string, name: string) => ({
   id,
@@ -71,17 +74,15 @@ beforeEach(() => {
   );
 });
 
-describe("ChatPage header buttons", () => {
-  it("puts Move to… beside Share, outlined like it, and lists the other projects", async () => {
+describe("ChatPage conversation actions and info menu", () => {
+  it("puts Move to… beside Share and lists the other projects", async () => {
     renderChatPage();
 
     const share = await screen.findByRole("button", { name: "Share" });
     const moveTo = await screen.findByRole("button", { name: MOVE_TO });
     expect(moveTo).toHaveTextContent("Move to…");
-    // Share sits in the popover-anchor span; both share the header's button row
+    // Share sits in the popover-anchor span; both sit in the title row
     expect(moveTo.parentElement).toBe(share.parentElement?.parentElement);
-    expect(moveTo.className).toContain("MuiButton-outlined");
-    expect(share.className).toContain("MuiButton-outlined");
 
     fireEvent.click(moveTo);
     expect(await screen.findByRole("menuitem", { name: "pQTL network" })).toBeInTheDocument();
@@ -89,34 +90,40 @@ describe("ChatPage header buttons", () => {
     expect(screen.getByRole("menuitem", { name: "No project" })).toBeInTheDocument();
   });
 
-  it("shows the Tools button unless the build hides it", async () => {
+  it("offers Tools in the info menu unless the build hides it", async () => {
     renderChatPage();
     await screen.findByRole("button", { name: "Share" });
-    expect(screen.getByRole("button", { name: TOOLS })).toBeInTheDocument();
+    openInfoMenu();
+    expect(screen.getByRole("menuitem", { name: TOOLS })).toBeInTheDocument();
   });
 
-  it("hides the Tools button when the build says so", async () => {
+  it("leaves Tools out of the info menu when the build says so", async () => {
     toolsButton.shown = false;
     renderChatPage();
     await screen.findByRole("button", { name: "Share" });
-    expect(screen.queryByRole("button", { name: TOOLS })).not.toBeInTheDocument();
+    openInfoMenu();
+    expect(screen.getByRole("menuitem", { name: "Datasets" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: TOOLS })).not.toBeInTheDocument();
   });
 
-  it("has no access-grant button unless the server configured one for this admin", async () => {
+  it("has no access-grant entry unless the server configured one for this admin", async () => {
     renderChatPage();
     await screen.findByRole("button", { name: "Share" });
-    expect(screen.queryByRole("button", { name: GRANT })).not.toBeInTheDocument();
+    openInfoMenu();
+    expect(screen.getByRole("menuitem", { name: "Datasets" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: GRANT })).not.toBeInTheDocument();
   });
 
-  it("shows the configured access-grant button after Tables, filled so it stands out", async () => {
+  it("shows the configured access-grant entry after Tables, bold so it stands out", async () => {
     useAuthStore.setState({ accessGrants: { label: "ASHG special", expiresAt: "2026-10-25T03:59:59+00:00" } });
     renderChatPage();
     await screen.findByRole("button", { name: "Share" });
-    const grant = screen.getByRole("button", { name: GRANT });
+    openInfoMenu();
+    const grant = screen.getByRole("menuitem", { name: GRANT });
     expect(grant).toHaveTextContent("ASHG special");
-    expect(grant.className).toContain("MuiButton-contained");
-    const tables = screen.getByRole("button", { name: "Database tables" });
-    expect(tables.className).not.toContain("MuiButton-contained");
+    expect(getComputedStyle(screen.getByText("ASHG special")).fontWeight).toBe("600");
+    const tables = screen.getByRole("menuitem", { name: /Database tables$/ });
+    expect(getComputedStyle(screen.getByText("Tables")).fontWeight).not.toBe("600");
     expect(tables.compareDocumentPosition(grant) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

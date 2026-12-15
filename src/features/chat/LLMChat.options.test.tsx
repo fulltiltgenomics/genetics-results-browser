@@ -134,15 +134,16 @@ describe("LLMChat options", () => {
   // one control, two states: nothing else about the tool surface is selectable any more
   it("offers code execution as the only tool control", async () => {
     serveSettings({ chat_verbosity: "brief" });
-    const { container } = renderChat();
+    renderChat();
     openOptions();
 
     await waitFor(() => expect(radio("Brief").checked).toBe(true));
     expect(screen.getAllByRole("checkbox", { name: /code execution/i })).toHaveLength(1);
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    const radioValues = Array.from(container.querySelectorAll('input[type="radio"]')).map(
+    const radioValues = Array.from(document.querySelectorAll('input[type="radio"]')).map(
       (el) => (el as HTMLInputElement).value,
     );
+    expect(radioValues).toContain("perplexity");
     expect(radioValues).not.toContain("all");
     expect(radioValues).not.toContain("bigquery");
   });
@@ -214,7 +215,7 @@ describe("LLMChat options", () => {
     expect(radio("Detailed").checked).toBe(true);
   });
 
-  it("summarizes the current selection in the collapsed header", async () => {
+  it("summarizes the current selection on the options button", async () => {
     serveSettings({ chat_verbosity: "detailed", selected_instruction_set: SET.id });
     renderChat();
 

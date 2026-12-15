@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Box,
   List,
@@ -26,20 +26,22 @@ import {
 import {
   Add as AddIcon,
   Delete as DeleteIcon,
-  VisibilityOff as VisibilityOffIcon,
+  VisibilityOffOutlined as VisibilityOffIcon,
   InfoOutlined as InfoOutlinedIcon,
   Star as StarIcon,
   StarBorder as StarBorderIcon,
   MoreHoriz as MoreHorizIcon,
   ExpandLess as ExpandLessIcon,
   ExpandMore as ExpandMoreIcon,
-  CreateNewFolder as CreateNewFolderIcon,
+  CreateNewFolderOutlined as CreateNewFolderIcon,
 } from "@mui/icons-material";
 import type { ChatSession } from "./chatHistoryApi";
 import { listProjectSessions } from "./chatHistoryApi";
 import type { Project } from "./chat.types";
 
 interface ChatHistorySidebarProps {
+  // the app navigation, shown between the new-chat buttons and the history
+  nav?: ReactNode;
   sessions: ChatSession[];
   activeSessionId: string | null;
   onSelectSession: (sessionId: string) => void;
@@ -223,7 +225,10 @@ const SessionRow = ({
         if (menuOpen) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node)) onHoverChange(null);
       }}>
-      <ListItemButton selected={active} onClick={() => onSelect(session.id)} sx={{ py: 1 }}>
+      <ListItemButton
+        selected={active}
+        onClick={() => onSelect(session.id)}
+        sx={{ mx: 1, px: 1, py: 0.25, minHeight: 34, borderRadius: 2 }}>
         <ListItemText
           primary={
             <Typography variant="body2" noWrap sx={{ fontWeight: active ? 600 : 400 }}>
@@ -236,25 +241,17 @@ const SessionRow = ({
   );
 };
 
-const SectionHeading = ({ children }: { children: React.ReactNode }) => {
-  const theme = useTheme();
-  return (
-    <Typography
-      variant="caption"
-      color="text.secondary"
-      sx={{
-        px: 2,
-        py: 1,
-        display: "block",
-        fontWeight: 500,
-        bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.100",
-      }}>
-      {children}
-    </Typography>
-  );
-};
+const SectionHeading = ({ children }: { children: React.ReactNode }) => (
+  <Typography
+    variant="caption"
+    color="text.secondary"
+    sx={{ px: 2, pt: 1.25, pb: 0.5, display: "block", fontWeight: 600 }}>
+    {children}
+  </Typography>
+);
 
 export const ChatHistorySidebar = ({
+  nav,
   sessions,
   activeSessionId,
   onSelectSession,
@@ -596,40 +593,31 @@ export const ChatHistorySidebar = ({
   );
 
   return (
-    <Box
-      sx={{
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        bgcolor: theme.palette.mode === "dark" ? "grey.900" : "grey.50",
-      }}>
-      {/* header with new chat buttons */}
-      <Box sx={{ p: 1.5, borderBottom: 1, borderColor: "divider", display: "flex", flexDirection: "column", gap: 1 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+    <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      <Box sx={{ px: 1, flexShrink: 0 }}>
+        <Button
+          variant="outlined"
+          startIcon={<AddIcon />}
+          onClick={() => {
+            onNewChat();
+            onAfterSelect?.();
+          }}
+          fullWidth
+          // the main shade of the primary colour is too dim on the dark background
+          color={theme.palette.mode === "dark" ? "inherit" : "primary"}
+          sx={{ justifyContent: "flex-start", borderRadius: 2, borderColor: "divider", textTransform: "none" }}>
+          New Chat
+        </Button>
+        <Box sx={{ display: "flex", alignItems: "center", mt: 0.5 }}>
           <Button
-            variant="outlined"
-            startIcon={<AddIcon />}
-            onClick={() => {
-              onNewChat();
-              onAfterSelect?.();
-            }}
-            fullWidth
-            sx={{ justifyContent: "flex-start" }}>
-            New Chat
-          </Button>
-          {/* spacer to match Secret Chat row's info icon width */}
-          <InfoOutlinedIcon fontSize="small" sx={{ visibility: "hidden" }} />
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-          <Button
-            variant="outlined"
+            color="inherit"
             startIcon={<VisibilityOffIcon />}
             onClick={() => {
               onNewSecretChat();
               onAfterSelect?.();
             }}
             fullWidth
-            sx={{ justifyContent: "flex-start" }}>
+            sx={{ justifyContent: "flex-start", px: "15px", borderRadius: 2, textTransform: "none" }}>
             Secret Chat
           </Button>
           <Tooltip
@@ -655,13 +643,68 @@ export const ChatHistorySidebar = ({
               </>
             }
             componentsProps={{ tooltip: { sx: { fontSize: "0.875rem", "& a": { pointerEvents: "auto" } } } }}>
-            <InfoOutlinedIcon fontSize="small" sx={{ color: "text.secondary", cursor: "help" }} />
+            <IconButton size="small" aria-label="What is a secret chat?" sx={{ cursor: "help" }}>
+              <InfoOutlinedIcon fontSize="small" />
+            </IconButton>
           </Tooltip>
         </Box>
       </Box>
+      {nav}
 
       {/* session list */}
-      <Box sx={{ flex: 1, overflow: "auto" }}>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: 1, borderColor: "divider", pb: 1 }}>
+        {filingEnabled && (
+          <>
+            <Box sx={{ display: "flex", alignItems: "center", pr: 1, pt: 0.5 }}>
+              <Box sx={{ flex: 1, mt: -0.5 }}>
+                <SectionHeading>Projects</SectionHeading>
+              </Box>
+              <Tooltip title="New project">
+                <IconButton
+                  size="small"
+                  aria-label="New project"
+                  onClick={() => {
+                    setProjectError(null);
+                    setNewProjectName("");
+                    setNewProjectOpen(true);
+                  }}>
+                  <CreateNewFolderIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Box>
+            {/* inline, no dialog: Enter creates */}
+            {newProjectOpen && (
+              <Box sx={{ px: 1, pb: 1 }}>
+                <TextField
+                  size="small"
+                  autoFocus
+                  fullWidth
+                  placeholder="Project name"
+                  value={newProjectName}
+                  error={Boolean(projectError)}
+                  helperText={projectError ?? undefined}
+                  inputProps={{ "aria-label": "New project name" }}
+                  onChange={(e) => {
+                    setNewProjectName(e.target.value);
+                    setProjectError(null);
+                  }}
+                  onKeyDown={async (e) => {
+                    if (e.key === "Enter") {
+                      const created = await handleCreateProject(newProjectName);
+                      if (created) {
+                        setNewProjectName("");
+                        setNewProjectOpen(false);
+                      }
+                    } else if (e.key === "Escape") {
+                      setNewProjectOpen(false);
+                      setProjectError(null);
+                    }
+                  }}
+                />
+              </Box>
+            )}
+          </>
+        )}
         {loading ? (
           <Box sx={{ display: "flex", justifyContent: "center", p: 3 }}>
             <CircularProgress size={24} />
@@ -683,7 +726,6 @@ export const ChatHistorySidebar = ({
                       display: "flex",
                       alignItems: "center",
                       pr: 1,
-                      bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.100",
                     }}>
                     {renamingId === project.id ? (
                       <TextField
@@ -732,13 +774,13 @@ export const ChatHistorySidebar = ({
                           onClick={() => toggleExpanded(project.id)}
                           aria-expanded={isOpen}
                           aria-label={`Project: ${project.name}`}
-                          sx={{ flex: 1, py: 0.5, minWidth: 0 }}>
+                          sx={{ flex: 1, ml: 1, px: 1, py: 0.25, minHeight: 34, minWidth: 0, borderRadius: 2 }}>
                           {isOpen ? (
                             <ExpandLessIcon fontSize="small" sx={{ mr: 0.5 }} />
                           ) : (
                             <ExpandMoreIcon fontSize="small" sx={{ mr: 0.5 }} />
                           )}
-                          <Typography variant="caption" noWrap sx={{ fontWeight: 600 }}>
+                          <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                             {project.name} ({project.sessionCount})
                           </Typography>
                         </ListItemButton>
@@ -811,53 +853,6 @@ export const ChatHistorySidebar = ({
           </>
         )}
       </Box>
-
-      {/* new project, inline: no dialog, Enter creates */}
-      {filingEnabled && (
-        <Box sx={{ p: 1, borderTop: 1, borderColor: "divider" }}>
-          {newProjectOpen ? (
-            <TextField
-              size="small"
-              autoFocus
-              fullWidth
-              placeholder="Project name"
-              value={newProjectName}
-              error={Boolean(projectError)}
-              helperText={projectError ?? undefined}
-              inputProps={{ "aria-label": "New project name" }}
-              onChange={(e) => {
-                setNewProjectName(e.target.value);
-                setProjectError(null);
-              }}
-              onKeyDown={async (e) => {
-                if (e.key === "Enter") {
-                  const created = await handleCreateProject(newProjectName);
-                  if (created) {
-                    setNewProjectName("");
-                    setNewProjectOpen(false);
-                  }
-                } else if (e.key === "Escape") {
-                  setNewProjectOpen(false);
-                  setProjectError(null);
-                }
-              }}
-            />
-          ) : (
-            <Button
-              size="small"
-              startIcon={<CreateNewFolderIcon />}
-              onClick={() => {
-                setProjectError(null);
-                setNewProjectName("");
-                setNewProjectOpen(true);
-              }}
-              fullWidth
-              sx={{ justifyContent: "flex-start" }}>
-              New project
-            </Button>
-          )}
-        </Box>
-      )}
 
       {/* per-project header menu. disableRestoreFocus: closing it would otherwise pull focus
           back to the "⋯" button and blur the inline rename field it just opened */}
