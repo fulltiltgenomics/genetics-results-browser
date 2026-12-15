@@ -36,12 +36,6 @@ export const App = () => {
           secondary: pink,
           mode: isActualDarkMode ? "dark" : "light",
         },
-        typography: {
-          body1: {
-            fontSize: 12,
-          },
-          fontSize: 12,
-        },
         components: {
           // unify tooltip font size across the app: plain MUI tooltips (e.g. the variant speech
           // bubble, data-type badges) were ~11px while the rich HtmlTooltip is 16px. match them.

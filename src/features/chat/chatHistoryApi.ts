@@ -107,21 +107,6 @@ export async function getSession(sessionId: string): Promise<SessionDetail> {
   };
 }
 
-export async function updateSession(
-  sessionId: string,
-  updates: { title?: string; rating?: number; comment?: string }
-): Promise<void> {
-  const response = await fetch(`${chatUrl}/v1/chat/sessions/${sessionId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(updates),
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-}
-
 export async function deleteSession(sessionId: string): Promise<void> {
   const response = await fetch(`${chatUrl}/v1/chat/sessions/${sessionId}`, {
     method: "DELETE",
@@ -236,21 +221,6 @@ export async function saveMessage(
     throw new Error(`HTTP ${response.status}`);
   }
   return mapMessage(await response.json());
-}
-
-export async function rateMessage(
-  messageId: string,
-  thumbsUp: boolean | null
-): Promise<void> {
-  const response = await fetch(`${chatUrl}/v1/chat/messages/${messageId}/rating`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ thumbs_up: thumbsUp }),
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
 }
 
 export async function generateTitle(sessionId: string): Promise<string> {

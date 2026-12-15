@@ -105,7 +105,6 @@ const sleep = (ms: number, signal: AbortSignal) =>
     }, ms);
     signal.addEventListener("abort", onAbort, { once: true });
   });
-import { MessageRating } from "./MessageRating";
 import InstructionsDialog from "./InstructionsDialog";
 import MemoryDialog from "./MemoryDialog";
 import { useInstructionSetsStore } from "./useInstructionSets";
@@ -179,7 +178,7 @@ const OptionRow = ({
 const optionRadioSx = {
   mr: 1.5,
   "& .MuiRadio-root": { p: 0.375 },
-  "& .MuiFormControlLabel-label": { fontSize: "0.75rem" },
+  "& .MuiFormControlLabel-label": { fontSize: "0.875rem" },
 };
 
 // context-window thresholds, as a share of the model's window from the last `usage` event.
@@ -208,7 +207,6 @@ export const LLMChat = ({
   onMessagesChange,
   onFirstExchange,
   onStreamingComplete,
-  onRateMessage,
   exampleQuestions,
   frontPageExtra,
   isSecretChat,
@@ -250,7 +248,6 @@ export const LLMChat = ({
   // the turn the Stop button and the inactivity timer cancel server-side
   const currentTurnIdRef = useRef<string | null>(null);
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
-  const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
   // shared stores, not component state: these survive the remount ChatPage does on every
   // conversation switch, so the stored default still applies to a message sent right after one
   const literatureBackend = useChatOptionsStore((s) => s.literatureBackend);
@@ -1254,13 +1251,6 @@ export const LLMChat = ({
     }
   };
 
-  const handleRateMessage = (messageId: string, thumbsUp: boolean | null) => {
-    // update local state
-    setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, thumbsUp } : m)));
-    // notify parent to save to backend
-    onRateMessage?.(messageId, thumbsUp);
-  };
-
   const markdownStyles = {
     // a bare URL or a long token is one unbreakable word; without this it runs past the
     // message column (DepMap's Data Explorer links carry the whole plot spec in the query)
@@ -1438,20 +1428,20 @@ export const LLMChat = ({
               onChange={(e) => handleInstructionSetChange(e.target.value)}
               inputProps={{ "aria-label": "Instructions" }}
               sx={{
-                fontSize: "0.75rem",
+                fontSize: "0.875rem",
                 minWidth: 160,
                 "& .MuiSelect-select": { py: 0.375 },
               }}>
-              <MenuItem value="" sx={{ fontSize: "0.75rem" }}>
+              <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
                 None
               </MenuItem>
               {instructionSets.map((set) => (
-                <MenuItem key={set.id} value={set.id} sx={{ fontSize: "0.75rem" }}>
+                <MenuItem key={set.id} value={set.id} sx={{ fontSize: "0.875rem" }}>
                   {set.name}
                 </MenuItem>
               ))}
               <Divider />
-              <MenuItem value={MANAGE_INSTRUCTIONS_VALUE} sx={{ fontSize: "0.75rem" }}>
+              <MenuItem value={MANAGE_INSTRUCTIONS_VALUE} sx={{ fontSize: "0.875rem" }}>
                 Manage instructions…
               </MenuItem>
             </Select>
@@ -1754,9 +1744,7 @@ export const LLMChat = ({
               mb: 2,
               display: "flex",
               justifyContent: message.role === "user" ? "flex-end" : "flex-start",
-            }}
-            onMouseEnter={() => setHoveredMessageId(message.id)}
-            onMouseLeave={() => setHoveredMessageId(null)}>
+            }}>
             <Box sx={{ maxWidth: "80%" }}>
               <Paper
                 sx={{
@@ -1837,17 +1825,6 @@ export const LLMChat = ({
                   )}
                 </Box>
               </Paper>
-              {/* rating buttons for assistant messages */}
-              {message.role === "assistant" && message.content && onRateMessage && (
-                <Box sx={{ display: "flex", justifyContent: "flex-start", mt: 0.5 }}>
-                  <MessageRating
-                    messageId={message.id}
-                    thumbsUp={message.thumbsUp ?? null}
-                    onRate={handleRateMessage}
-                    visible={hoveredMessageId === message.id}
-                  />
-                </Box>
-              )}
             </Box>
           </Box>
         ))}

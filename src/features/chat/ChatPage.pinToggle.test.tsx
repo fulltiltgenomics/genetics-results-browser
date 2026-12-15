@@ -11,7 +11,6 @@ vi.mock("../page/McpTokenDialog", () => ({ default: () => null }));
 vi.mock("./DatasetsDialog", () => ({ DatasetsDialog: () => null }));
 vi.mock("./ToolsDialog", () => ({ ToolsDialog: () => null }));
 vi.mock("./SchemaDrawer", () => ({ SchemaDrawer: () => null }));
-vi.mock("./SessionRating", () => ({ SessionRating: () => null }));
 vi.mock("./FeedbackDialog", () => ({ FeedbackDialog: () => null }));
 vi.mock("./AboutDialog", () => ({ AboutDialog: () => null }));
 vi.mock("./schemaApi", () => ({ useSchema: () => ({ data: undefined }) }));

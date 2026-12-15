@@ -107,7 +107,7 @@ export const ToolCallDisclosure = ({ record }: { record: ToolCallRecord }) => {
                   size="small"
                   variant="outlined"
                   label={`${key}: ${summariseValue(value)}`}
-                  sx={{ maxWidth: "100%", fontFamily: "monospace", fontSize: "0.7rem" }}
+                  sx={{ maxWidth: "100%", fontFamily: "monospace", fontSize: "0.8125rem" }}
                 />
               ))}
             </Box>
@@ -118,7 +118,7 @@ export const ToolCallDisclosure = ({ record }: { record: ToolCallRecord }) => {
               sx={{
                 m: 0,
                 p: 1,
-                fontSize: "0.75rem",
+                fontSize: "0.8125rem",
                 lineHeight: 1.5,
                 fontFamily: "monospace",
                 whiteSpace: "pre",

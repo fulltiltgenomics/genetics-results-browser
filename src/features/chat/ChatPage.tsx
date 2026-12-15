@@ -9,7 +9,6 @@ import { APP_NAME } from "../../config/appName";
 import { SHOW_TOOLS_BUTTON } from "../../config/showToolsButton";
 import { LLMChat } from "./LLMChat";
 import { ChatHistorySidebar } from "./ChatHistorySidebar";
-import { SessionRating } from "./SessionRating";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { AboutDialog } from "./AboutDialog";
 import McpTokenDialog from "../page/McpTokenDialog";
@@ -25,9 +24,7 @@ import {
   createSession,
   getSession,
   deleteSession,
-  updateSession,
   saveMessage,
-  rateMessage,
   generateTitle,
   getAttachment,
   uploadAttachment,
@@ -58,8 +55,8 @@ const ChatPage = () => {
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  // landscape phones: viewport is too short to fit two header rows, the rating bar and the
-  // disclaimer alongside a usable chat, so trim the non-essential chrome to give the chat room.
+  // landscape phones: viewport is too short to fit two header rows and the disclaimer
+  // alongside a usable chat, so trim the non-essential chrome to give the chat room.
   // the disclaimer is also dropped on portrait phones (isMobile) for the same reason
   const isShort = useMediaQuery("(max-height: 500px)");
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -642,14 +639,6 @@ const ChatPage = () => {
     [activeSessionId, saveMessageToBackend, isSecretChat, ensureSession],
   );
 
-  const handleRateMessage = useCallback(async (messageId: string, thumbsUp: boolean | null) => {
-    try {
-      await rateMessage(messageId, thumbsUp);
-    } catch (err) {
-      console.error("Failed to rate message:", err);
-    }
-  }, []);
-
   const handleExportChat = (format: "html" | "markdown") => {
     setExportMenuAnchor(null);
     const messages = currentMessagesRef.current;
@@ -780,17 +769,6 @@ const ChatPage = () => {
     void handleTogglePinSession(activeSessionId, activeSessionPinned).catch(() => {});
   };
 
-  const handleSessionRatingSave = async (rating: number, comment?: string) => {
-    if (!activeSessionId) return;
-    try {
-      await updateSession(activeSessionId, { rating, comment });
-      setActiveSession((prev) => (prev ? { ...prev, rating, comment: comment ?? undefined } : null));
-      setSessions((prev) => prev.map((s) => (s.id === activeSessionId ? { ...s, rating } : s)));
-    } catch (err) {
-      console.error("Failed to save session rating:", err);
-    }
-  };
-
   // convert backend messages to frontend format, restoring attachments from contentJson
   const convertMessages = (messages: ChatMessageRecord[]): ChatMessage[] => {
     return messages.map((m) => {
@@ -813,7 +791,6 @@ const ChatPage = () => {
         role: m.role as "user" | "assistant",
         content: m.content,
         createdAt: m.createdAt,
-        thumbsUp: m.thumbsUp,
         contentJson: m.contentJson,
         toolResultsJson: m.toolResultsJson,
         verbosity: m.verbosity,
@@ -1220,7 +1197,6 @@ const ChatPage = () => {
                 onNewChat={() =>
                   isSecretChat ? handleNewSecretChat() : void handleNewChat(activeSessionProjectId)
                 }
-                onRateMessage={isSecretChat ? undefined : handleRateMessage}
                 placeholder="Ask about phenotypes, genes, variants..."
                 height="100%"
                 exampleQuestions={[
@@ -1239,16 +1215,6 @@ const ChatPage = () => {
                 onDraftChange={handleDraftChange}
               />
             </Box>
-          )}
-
-          {/* session rating at bottom */}
-          {!isSecretChat && activeSessionId && currentMessageCount > 0 && (
-            <SessionRating
-              sessionId={activeSessionId}
-              rating={activeSession?.rating ?? null}
-              comment={activeSession?.comment ?? null}
-              onSave={handleSessionRatingSave}
-            />
           )}
         </Box>
 
