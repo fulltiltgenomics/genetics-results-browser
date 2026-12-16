@@ -151,15 +151,6 @@ const COLUMN_WIDTH = 1160;
 const PROSE_WIDTH = "48rem";
 const COLUMN_PADDING = { xs: 1.5, md: 3 };
 
-// read out by a screen reader, which cannot see that the bubble on the right is the user's
-const visuallyHidden = {
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-} as const;
-
 const DISCLAIMER =
   `${APP_NAME} is an AI tool intended to assist exploration, not replace expert judgment. It may ` +
   "generate incorrect or misleading information. Always validate findings against authoritative " +
@@ -1838,16 +1829,22 @@ export const LLMChat = ({
                             maxWidth: { xs: "92%", md: `min(80%, ${PROSE_WIDTH})` },
                             ml: "auto",
                             px: 2,
-                            py: 1.25,
-                            borderRadius: "18px",
-                            bgcolor: theme.palette.mode === "dark" ? "grey.800" : "grey.200",
+                            py: 1,
+                            borderRadius: 3,
+                            bgcolor: "primary.main",
+                            color: "primary.contrastText",
+                            "& a, & button": { color: "inherit" },
+                            // these keep the page's own background
+                            "& code, & pre, & th": { color: "text.primary" },
                           }
                         : undefined
                     }>
                     {isUser ? (
-                      <Box component="span" sx={visuallyHidden}>
+                      <Typography
+                        variant="caption"
+                        sx={{ display: "block", mb: 1, fontWeight: "bold", opacity: 0.8 }}>
                         You
-                      </Box>
+                      </Typography>
                     ) : (
                       <Typography
                         variant="caption"

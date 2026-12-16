@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 
 import { server } from "../../test/msw/server";
 import ChatPage from "./ChatPage";
+import { useLastChatStore } from "../../store/store.lastChat";
 import { useAuthStore } from "../../store/useAuth";
 
 // the chat surface is irrelevant to the header; stubbed out like the other ChatPage tests
@@ -30,9 +31,7 @@ vi.mock("../../config/showToolsButton", () => ({
 
 const now = "2026-09-13T00:00:00Z";
 
-// MUI's Tooltip puts its title on the child as aria-label, so a wrapped button is found by its
-// tooltip, not its caption
-const MOVE_TO = "File this conversation in a project";
+const MOVE_TO = "Move to…";
 // a menu entry's name is its label followed by its hint
 const TOOLS = /What the assistant can call$/;
 const GRANT = /Grant temporary access$/;
@@ -80,14 +79,33 @@ describe("ChatPage conversation actions and info menu", () => {
 
     const share = await screen.findByRole("button", { name: "Share" });
     const moveTo = await screen.findByRole("button", { name: MOVE_TO });
-    expect(moveTo).toHaveTextContent("Move to…");
-    // Share sits in the popover-anchor span; both sit in the title row
-    expect(moveTo.parentElement).toBe(share.parentElement?.parentElement);
+    expect(moveTo.parentElement).toBe(share.parentElement);
 
     fireEvent.click(moveTo);
     expect(await screen.findByRole("menuitem", { name: "pQTL network" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "IBD" })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "No project" })).toBeInTheDocument();
+  });
+
+  it("remembers the open conversation for the Chat link, and forgets it for a secret chat", async () => {
+    renderChatPage();
+    await screen.findByRole("button", { name: "Share" });
+    expect(useLastChatStore.getState().sessionId).toBe("s1");
+    fireEvent.click(screen.getByRole("button", { name: "Secret Chat" }));
+    expect(useLastChatStore.getState().sessionId).toBeNull();
+  });
+
+  it("keeps the Share button in place when it turns into Unshare", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    server.use(http.put("*/v1/chat/sessions/:sessionId/share", () => HttpResponse.json({})));
+    renderChatPage();
+    const share = await screen.findByRole("button", { name: "Share" });
+    fireEvent.click(share);
+    expect(await screen.findByText(/Chat URL copied/)).toBeInTheDocument();
+    expect(share).toBeInTheDocument();
+    expect(share).toHaveAttribute("aria-label", "Unshare");
+    vi.unstubAllGlobals();
   });
 
   it("offers Tools in the info menu unless the build hides it", async () => {

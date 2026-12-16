@@ -24,7 +24,7 @@ const GnomadPopChoice = (props: { isNotReadyYet: boolean }) => {
 
   return (
     <Autocomplete
-      sx={{ width: 320, paddingLeft: "20px" }}
+      sx={{ flex: "0 3 320px", minWidth: 200, paddingLeft: "20px" }}
       disabled={props.isNotReadyYet}
       id="gnomad-population-select"
       options={POPULATIONS.map((p) => p.code as string)}

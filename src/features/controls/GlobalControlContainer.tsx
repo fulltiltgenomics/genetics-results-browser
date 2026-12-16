@@ -25,6 +25,9 @@ const GlobalControlContainer = () => {
         sx={{
           display: "flex",
           flexDirection: "row",
+          // the filters stay on one row: without these they widen the page at 1280px
+          maxWidth: "100%",
+          "& .MuiFormControlLabel-label": { fontSize: "0.875rem" },
         }}>
         {/* TODO - add back in and implement when we have more finemapping data
           <GlobalAssocFinemapSwitches isNotReadyYet={isNotReadyYet} />

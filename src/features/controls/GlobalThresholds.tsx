@@ -51,6 +51,8 @@ const GlobalThresholds = (props: { isNotReadyYet: boolean }) => {
         flexDirection: "column",
         paddingLeft: "20px",
         paddingRight: "20px",
+        // the row shrinks on a narrow window; the numbers have to stay readable
+        minWidth: 140,
         // keep the two thresholds stacked adjacently at the top, not spread to the column's full
         // (sibling-stretched) height — so p-value sits right below PIP.
         justifyContent: "flex-start",

@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
-import { Box, Typography, CircularProgress, Button, Chip, IconButton, ListItemIcon, Menu, MenuItem, Popover, Alert, Skeleton, Tooltip, useMediaQuery, useTheme } from "@mui/material";
-import { Add as AddIcon, VisibilityOff, VisibilityOffOutlined as SecretIcon, Share as ShareIcon, LinkOff as LinkOffIcon, ForkRight as ForkRightIcon, FileDownload as FileDownloadIcon, Star as StarIcon, StarBorder as StarBorderIcon, DriveFileMove as DriveFileMoveIcon } from "@mui/icons-material";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
+import { Box, Typography, CircularProgress, Button, Chip, IconButton, Menu, MenuItem, Popover, Alert, Skeleton, Tooltip, useMediaQuery, useTheme } from "@mui/material";
+import { Add as AddIcon, VisibilityOffOutlined as SecretIcon, Share as ShareIcon, LinkOff as LinkOffIcon, ForkRight as ForkRightIcon, FileDownload as FileDownloadIcon, Star as StarIcon, StarBorder as StarBorderIcon, DriveFileMove as DriveFileMoveIcon } from "@mui/icons-material";
 import finnGenieLogo from "../../assets/finngenie-leonardo-gemini-2.5-flash-recraft-vectorized-claude-cropped.svg";
 import { APP_NAME } from "../../config/appName";
 import { AppShell } from "../page/AppShell";
+import { chatDrafts } from "./chatDrafts";
+import { ConversationBar, type ConversationAction } from "./ConversationBar";
 import { LLMChat } from "./LLMChat";
 import { ChatHistorySidebar } from "./ChatHistorySidebar";
 import {
@@ -32,6 +33,7 @@ import { WrappedSection } from "./WrappedSection";
 import { MemoryDialog } from "./MemoryDialog";
 import { exportChatAsHtml, exportChatAsMarkdown } from "./exportChat";
 import { useChatSeedStore } from "../../store/store.chatSeed";
+import { useLastChatStore } from "../../store/store.lastChat";
 import { useChatOptionsStore } from "./useChatOptions";
 import { useInstructionSetsStore } from "./useInstructionSets";
 
@@ -44,7 +46,7 @@ const ChatPage = () => {
   const theme = useTheme();
   // where the sidebar is a drawer, and New Chat with it
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  // where the labelled conversation actions no longer fit beside the title
+  // where Fork needs its short label and the room New Chat takes
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -60,7 +62,6 @@ const ChatPage = () => {
   // distinct secret conversations can be counted from logs (like normal sessionId)
   const [secretSessionId, setSecretSessionId] = useState<string | null>(null);
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null);
-  const [actionMenuAnchorEl, setActionMenuAnchorEl] = useState<HTMLElement | null>(null);
   const wrapped = useWrapped();
   const { projects, create: createProject, rename: renameProject, remove: removeProject, reload: reloadProjects } = useProjects();
   // the project of the conversation in view, so the sidebar keeps its section open and a move
@@ -71,9 +72,7 @@ const ChatPage = () => {
   // the sidebar's "Project memory" item; null keeps the dialog closed
   const [memoryProjectId, setMemoryProjectId] = useState<string | null>(null);
   const [topMoveAnchorEl, setTopMoveAnchorEl] = useState<HTMLElement | null>(null);
-  const [sharePopoverOpen, setSharePopoverOpen] = useState(false);
-  const shareButtonRef = useRef<HTMLSpanElement>(null);
-  const actionMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const [sharedAnchor, setSharedAnchor] = useState<HTMLElement | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   // track current messages for saving
@@ -107,34 +106,24 @@ const ChatPage = () => {
     setSeedInput(useChatSeedStore.getState().consumeChatSeed());
   }, []);
 
-  // per-conversation unsent drafts (text + attachments), so switching conversations doesn't lose
-  // what the user typed. keyed by session id, with all not-yet-persisted new chats sharing the
-  // logical key "new". kept in a ref because it changes on every keystroke and only needs to be
-  // read when a chatKey change remounts LLMChat. attachment File objects live in memory only, so
-  // drafts survive conversation switches but not page reloads. secret chats are excluded so their
-  // drafts leave no trace after switching away.
-  const draftsRef = useRef<Map<string, { text: string; attachments: PendingAttachment[] }>>(
-    new Map(),
-  );
-  const draftKey = chatKey.startsWith("secret")
-    ? null
-    : chatKey.startsWith("new")
-      ? "new"
-      : chatKey;
+  // unsent drafts are keyed by conversation, so switching between them, or to another page and back,
+  // doesn't lose what the user typed. by the session rather than by chatKey, which stays "new" for a
+  // chat that was saved on its first message. secret chats are excluded so their drafts leave no trace
+  const draftKey = isSecretChat ? null : (activeSessionId ?? "new");
   const handleDraftChange = useCallback(
     (text: string, attachments: PendingAttachment[]) => {
       if (!draftKey) return;
       if (!text && attachments.length === 0) {
-        draftsRef.current.delete(draftKey);
+        chatDrafts.delete(draftKey);
       } else {
-        draftsRef.current.set(draftKey, { text, attachments });
+        chatDrafts.set(draftKey, { text, attachments });
       }
     },
     [draftKey],
   );
-  // reading the ref during render is safe here: the map only matters at LLMChat mount time, and
-  // every mount is triggered by a chatKey state change, which re-renders with the current map
-  const storedDraft = draftKey ? draftsRef.current.get(draftKey) : undefined;
+  // reading the map during render is safe here: it only matters at LLMChat mount time, and every
+  // mount comes with a render of this component
+  const storedDraft = draftKey ? chatDrafts.get(draftKey) : undefined;
 
   // load sessions on mount
   useEffect(() => {
@@ -149,6 +138,9 @@ const ChatPage = () => {
       handleSelectSession(urlSessionId);
     }
   }, [urlSessionId]);
+
+  const setLastChat = useLastChatStore((s) => s.setSessionId);
+  useEffect(() => setLastChat(activeSessionId), [activeSessionId, setLastChat]);
 
   const loadSessions = async () => {
     try {
@@ -522,6 +514,8 @@ const ChatPage = () => {
 
     // adopt the id WITHOUT a chatKey change, which would remount LLMChat mid-send
     inlineSessionIdRef.current = session.id;
+    // from here on the composer reports its draft under the session
+    chatDrafts.delete("new");
     setActiveSession({
       id: session.id,
       title: null,
@@ -623,14 +617,14 @@ const ChatPage = () => {
     }
   };
 
-  const handleShare = async () => {
+  const handleShare = async (anchor: HTMLElement) => {
     if (!activeSessionId) return;
     try {
       await shareSession(activeSessionId, true);
       setActiveSession((prev) => (prev ? { ...prev, shared: true } : null));
       await navigator.clipboard.writeText(window.location.href);
-      setSharePopoverOpen(true);
-      setTimeout(() => setSharePopoverOpen(false), 3000);
+      setSharedAnchor(anchor);
+      setTimeout(() => setSharedAnchor(null), 3000);
     } catch (err) {
       console.error("Failed to share session:", err);
     }
@@ -834,41 +828,91 @@ const ChatPage = () => {
   const canMove = isOwnChat && projects.length > 0;
   const canExport = currentMessageCount > 0;
   const inConversation = isSecretChat || Boolean(activeSessionId);
-  const titleActionSx = { textTransform: "none", color: "text.secondary", flexShrink: 0 } as const;
+  const conversationActions: ConversationAction[] = [
+    // a pin only holds a conversation in its project's memory window, so an unfiled
+    // conversation offers none
+    ...(isOwnChat && activeSession?.projectId
+      ? [
+          activeSessionPinned
+            ? {
+                id: "pin",
+                label: "unpin",
+                tooltip: "Kept in project memory",
+                icon: <StarIcon fontSize="small" />,
+                onClick: handleTogglePin,
+              }
+            : {
+                id: "pin",
+                label: "pin",
+                tooltip: "Keep in project memory",
+                icon: <StarBorderIcon fontSize="small" />,
+                onClick: handleTogglePin,
+              },
+        ]
+      : []),
+    ...(isOwnChat
+      ? [
+          activeSession?.shared
+            ? {
+                id: "share",
+                label: "Unshare",
+                tooltip: "Stop sharing this conversation",
+                icon: <LinkOffIcon fontSize="small" />,
+                onClick: handleUnshare,
+              }
+            : {
+                id: "share",
+                label: "Share",
+                tooltip: "Share: copy a link to this conversation",
+                icon: <ShareIcon fontSize="small" />,
+                onClick: handleShare,
+              },
+        ]
+      : []),
+    ...(canExport
+      ? [
+          {
+            id: "export",
+            label: "Export",
+            tooltip: "Export as HTML or Markdown",
+            icon: <FileDownloadIcon fontSize="small" />,
+            onClick: setExportMenuAnchor,
+          },
+        ]
+      : []),
+    ...(canMove
+      ? [
+          {
+            id: "move",
+            label: "Move to…",
+            tooltip: "File this conversation in a project",
+            icon: <DriveFileMoveIcon fontSize="small" />,
+            onClick: setTopMoveAnchorEl,
+          },
+        ]
+      : []),
+  ];
 
   const topBar = (
     <>
-      <Typography component="h1" noWrap sx={{ minWidth: 0, fontSize: "1rem", fontWeight: 600 }}>
-        {isSecretChat ? (
-          "Secret Chat"
-        ) : !inConversation ? (
-          APP_NAME
-        ) : sessionLoading ? (
-          <Skeleton width={220} />
-        ) : (
-          activeSession?.title || "New conversation"
-        )}
-      </Typography>
-      {isSecretChat && (
-        <Chip
-          icon={<VisibilityOff sx={{ fontSize: 16 }} />}
-          label="Not Saved"
-          color="warning"
-          size="small"
+      {sessionLoading ? (
+        <Skeleton width={220} />
+      ) : (
+        <ConversationBar
+          title={
+            isSecretChat
+              ? "Secret Chat"
+              : inConversation
+                ? activeSession?.title || "New conversation"
+                : APP_NAME
+          }
+          secret={isSecretChat}
+          actions={conversationActions}
         />
       )}
       {activeSession && !activeSession.isOwner && (
         <Tooltip title="This is a shared chat. You are viewing it in read-only mode.">
           <Chip label="Read-only" color="info" variant="outlined" size="small" tabIndex={0} />
-        </Tooltip>
-      )}
-      {/* a pin only holds a conversation in its project's memory window, so an
-          unfiled conversation offers none */}
-      {isOwnChat && activeSession?.projectId && (
-        <Tooltip title={activeSessionPinned ? "Kept in project memory" : "Keep in project memory"}>
-          <IconButton size="small" onClick={handleTogglePin} aria-label={activeSessionPinned ? "unpin" : "pin"}>
-            {activeSessionPinned ? <StarIcon fontSize="small" color="warning" /> : <StarBorderIcon fontSize="small" />}
-          </IconButton>
         </Tooltip>
       )}
       <Box sx={{ flex: 1 }} />
@@ -883,62 +927,14 @@ const ChatPage = () => {
           {isPhone ? "Fork" : "Fork to continue"}
         </Button>
       )}
-      {!isPhone && (
-        <>
-          {isOwnChat && (
-            <span ref={shareButtonRef}>
-              {activeSession?.shared ? (
-                <Button size="small" startIcon={<LinkOffIcon />} onClick={handleUnshare} sx={titleActionSx}>
-                  Unshare
-                </Button>
-              ) : (
-                <Button size="small" startIcon={<ShareIcon />} onClick={handleShare} sx={titleActionSx}>
-                  Share
-                </Button>
-              )}
-            </span>
-          )}
-          {canMove && (
-            <Tooltip title="File this conversation in a project">
-              <Button
-                size="small"
-                startIcon={<DriveFileMoveIcon />}
-                onClick={(e) => setTopMoveAnchorEl(e.currentTarget)}
-                sx={titleActionSx}>
-                {"Move to\u2026"}
-              </Button>
-            </Tooltip>
-          )}
-          {canExport && (
-            <Button
-              size="small"
-              startIcon={<FileDownloadIcon />}
-              onClick={(e) => setExportMenuAnchor(e.currentTarget)}
-              sx={titleActionSx}>
-              Export
-            </Button>
-          )}
-        </>
-      )}
       {/* on a phone Fork takes this room; New Chat is in the drawer */}
       {isMobile && inConversation && !(isPhone && activeSession && !activeSession.isOwner) && (
         <IconButton aria-label="New chat" onClick={() => void handleNewChat()}>
           <AddIcon />
         </IconButton>
       )}
-      {isPhone && (isOwnChat || canExport) && (
-        <IconButton
-          ref={actionMenuButtonRef}
-          aria-label="Conversation actions"
-          aria-haspopup="menu"
-          onClick={(e) => setActionMenuAnchorEl(e.currentTarget)}>
-          <MoreVertIcon />
-        </IconButton>
-      )}
     </>
   );
-
-  const closeActionMenu = () => setActionMenuAnchorEl(null);
 
   return (
     <AppShell
@@ -1066,51 +1062,10 @@ const ChatPage = () => {
         onClose={() => setMemoryProjectId(null)}
         projectId={memoryProjectId}
       />
-      <Menu
-        anchorEl={actionMenuAnchorEl}
-        open={Boolean(actionMenuAnchorEl)}
-        onClose={closeActionMenu}>
-        {isOwnChat && (
-          <MenuItem
-            onClick={() => {
-              closeActionMenu();
-              void (activeSession?.shared ? handleUnshare() : handleShare());
-            }}>
-            <ListItemIcon>
-              {activeSession?.shared ? <LinkOffIcon fontSize="small" /> : <ShareIcon fontSize="small" />}
-            </ListItemIcon>
-            {activeSession?.shared ? "Unshare" : "Share"}
-          </MenuItem>
-        )}
-        {canMove && (
-          <MenuItem
-            onClick={() => {
-              closeActionMenu();
-              setTopMoveAnchorEl(actionMenuButtonRef.current);
-            }}>
-            <ListItemIcon>
-              <DriveFileMoveIcon fontSize="small" />
-            </ListItemIcon>
-            {"Move to\u2026"}
-          </MenuItem>
-        )}
-        {canExport && (
-          <MenuItem
-            onClick={() => {
-              closeActionMenu();
-              setExportMenuAnchor(actionMenuButtonRef.current);
-            }}>
-            <ListItemIcon>
-              <FileDownloadIcon fontSize="small" />
-            </ListItemIcon>
-            {"Export\u2026"}
-          </MenuItem>
-        )}
-      </Menu>
       <Popover
-        open={sharePopoverOpen}
-        anchorEl={isPhone ? actionMenuButtonRef.current : shareButtonRef.current}
-        onClose={() => setSharePopoverOpen(false)}
+        open={Boolean(sharedAnchor)}
+        anchorEl={sharedAnchor}
+        onClose={() => setSharedAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
         transformOrigin={{ vertical: "top", horizontal: "left" }}
         disableAutoFocus

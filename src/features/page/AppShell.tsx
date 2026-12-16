@@ -42,6 +42,7 @@ import { Link as RouterLink, useLocation, useNavigate } from "react-router";
 import appLogo from "../../assets/finngenie-leonardo-gemini-2.5-flash-recraft-vectorized-claude-cropped.svg";
 import { APP_NAME } from "@/config/appName";
 import { SHOW_TOOLS_BUTTON } from "@/config/showToolsButton";
+import { useLastChatStore } from "@/store/store.lastChat";
 import { useSidebarStore, type SidebarKind } from "@/store/store.sidebar";
 import { useThemeStore } from "@/store/store.theme";
 import { useAuth } from "@/store/useAuth";
@@ -250,6 +251,15 @@ export const AppShell = ({
       : []),
   ];
 
+  // Chat returns to the conversation that was open; New Chat and the app name start a blank one.
+  // on the chat itself the link stays put, or it would change the URL under the conversation
+  const lastChatId = useLastChatStore((s) => s.sessionId);
+  const hrefOf = (item: (typeof NAV)[number]) => {
+    if (item.to !== "/") return item.to;
+    if (item.isCurrent(pathname)) return pathname;
+    return lastChatId ? `/chat/${lastChatId}` : "/";
+  };
+
   const nav = (
     <Box component="nav" aria-label="main" sx={{ display: "flex", gap: 0.5, px: 1, py: 0.5 }}>
       {NAV.map((item) => {
@@ -259,7 +269,7 @@ export const AppShell = ({
           <ButtonBase
             key={item.to}
             component={RouterLink}
-            to={item.to}
+            to={hrefOf(item)}
             onClick={closeDrawer}
             aria-current={current ? "page" : undefined}
             sx={(t) => ({
@@ -436,7 +446,7 @@ export const AppShell = ({
             <ButtonBase
               key={item.to}
               component={RouterLink}
-              to={item.to}
+              to={hrefOf(item)}
               aria-current={current ? "page" : undefined}
               sx={(t) => ({
                 width: 48,
@@ -590,12 +600,6 @@ export const AppShell = ({
             Admin
           </MenuItem>
         )}
-        <MenuItem dense onClick={pick(closeAccount, () => setTokensOpen(true))}>
-          <ListItemIcon>
-            <KeyIcon fontSize="small" />
-          </ListItemIcon>
-          MCP and API keys
-        </MenuItem>
         <MenuItem dense onClick={pick(closeAccount, () => setInstructionsOpen(true))}>
           <ListItemIcon>
             <EditNoteIcon fontSize="small" />

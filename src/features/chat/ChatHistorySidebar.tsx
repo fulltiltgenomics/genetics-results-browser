@@ -608,16 +608,17 @@ export const ChatHistorySidebar = ({
           sx={{ justifyContent: "flex-start", borderRadius: 2, borderColor: "divider", textTransform: "none" }}>
           New Chat
         </Button>
-        <Box sx={{ display: "flex", alignItems: "center", mt: 0.5 }}>
+        <Box sx={{ position: "relative", mt: 0.75 }}>
           <Button
-            color="inherit"
+            variant="outlined"
+            color={theme.palette.mode === "dark" ? "inherit" : "primary"}
             startIcon={<VisibilityOffIcon />}
             onClick={() => {
               onNewSecretChat();
               onAfterSelect?.();
             }}
             fullWidth
-            sx={{ justifyContent: "flex-start", px: "15px", borderRadius: 2, textTransform: "none" }}>
+            sx={{ justifyContent: "flex-start", borderRadius: 2, borderColor: "divider", textTransform: "none" }}>
             Secret Chat
           </Button>
           <Tooltip
@@ -643,7 +644,10 @@ export const ChatHistorySidebar = ({
               </>
             }
             componentsProps={{ tooltip: { sx: { fontSize: "0.875rem", "& a": { pointerEvents: "auto" } } } }}>
-            <IconButton size="small" aria-label="What is a secret chat?" sx={{ cursor: "help" }}>
+            <IconButton
+              size="small"
+              aria-label="What is a secret chat?"
+              sx={{ cursor: "help", position: "absolute", right: 4, top: "calc(50% - 15px)" }}>
               <InfoOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>

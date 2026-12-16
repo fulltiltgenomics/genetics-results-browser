@@ -34,7 +34,7 @@ vi.mock("./MemoryDialog", () => ({ MemoryDialog: () => null }));
 vi.mock("./schemaApi", () => ({ useSchema: () => ({ data: undefined }) }));
 
 const now = "2026-09-09T00:00:00Z";
-const MOVE_TO = "File this conversation in a project";
+const MOVE_TO = "Move to…";
 
 // the sidebar's New Chat button carries the same text as an untitled row, so rows are
 // looked up inside their project section

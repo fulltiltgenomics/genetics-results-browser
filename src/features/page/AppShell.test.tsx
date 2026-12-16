@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { useLastChatStore } from "../../store/store.lastChat";
 import { useSidebarStore, type SidebarKind } from "../../store/store.sidebar";
 import { useAuthStore } from "../../store/useAuth";
 import { AppShell } from "./AppShell";
@@ -16,6 +17,7 @@ vi.mock("./McpTokenDialog", () => ({ default: () => null }));
 
 beforeEach(() => {
   useSidebarStore.setState({ collapsed: { chat: false, page: true } });
+  useLastChatStore.setState({ sessionId: null });
   useAuthStore.setState({ isAuthenticated: null, isAdmin: false, user: null, accessGrants: null });
 });
 
@@ -53,6 +55,18 @@ describe("AppShell navigation", () => {
     expect(current.map((a) => a.textContent)).toEqual([label]);
   });
 
+  it("leads back to the conversation that was open last", () => {
+    useLastChatStore.setState({ sessionId: "abc" });
+    const chat = navAt("/anno").getByRole("link", { name: "Chat" });
+    expect(chat).toHaveAttribute("href", "/chat/abc");
+  });
+
+  it("keeps the Chat link on the conversation in view", () => {
+    useLastChatStore.setState({ sessionId: "abc" });
+    const chat = navAt("/chat/def").getByRole("link", { name: "Chat" });
+    expect(chat).toHaveAttribute("href", "/chat/def");
+  });
+
   it("marks nothing as current on the gene evidence page, which has no link", () => {
     const links = navAt("/gene/APOE").getAllByRole("link");
     expect(links.every((a) => !a.hasAttribute("aria-current"))).toBe(true);
@@ -82,13 +96,12 @@ describe("AppShell sidebar", () => {
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   });
 
-  it("holds the admin page, the keys, the theme and the logout in the account menu", () => {
+  it("holds the admin page, the theme and the logout in the account menu", () => {
     useAuthStore.setState({ isAuthenticated: true, isAdmin: true, user: "a@example.org" });
     renderShell("/", "chat");
     fireEvent.click(screen.getByRole("button", { name: "Account: a@example.org" }));
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
       "Admin",
-      "MCP and API keys",
       "Instructions",
       "Memory",
       "Dark mode",
