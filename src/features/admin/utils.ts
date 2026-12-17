@@ -1,16 +1,9 @@
-import type { UsageDataPoint } from "./adminApi";
-
 /**
- * Fills gaps in usage analytics so the chart x-axis shows every date in range,
- * including days/months with zero activity (the backend only returns dates that
- * have rows). Granularity is detected from the date format: daily (YYYY-MM-DD) or
- * monthly (YYYY-MM). Dates are walked in UTC to avoid timezone/DST drift.
+ * Fills gaps in a dated series so the chart x-axis shows every date in range, including
+ * days/months with zero activity (the backend only returns dates that have rows); `zero`
+ * builds the point a missing date gets. Granularity is detected from the date format: daily
+ * (YYYY-MM-DD) or monthly (YYYY-MM). Dates are walked in UTC to avoid timezone/DST drift.
  */
-export function fillUsageGaps(data: UsageDataPoint[]): UsageDataPoint[] {
-  return fillDateGaps(data, (date) => ({ date, unique_users: 0, conversations: 0 }));
-}
-
-/** Same gap fill for any dated series; `zero` builds the point a missing date gets. */
 export function fillDateGaps<T extends { date: string }>(data: T[], zero: (date: string) => T): T[] {
   if (data.length < 2) return data;
 

@@ -52,11 +52,14 @@ import {
   fetchAdminFeedback,
   type AdminSession,
   type AdminSessionDetail,
+  type CostDataPoint,
+  type UsageAnalyticsResponse,
   type UsageDataPoint,
   type CostAnalyticsResponse,
   type FeedbackItem,
 } from "./adminApi";
-import { fillDateGaps, fillUsageGaps, formatRelativeTime, parseUtcTimestamp } from "./utils";
+import { formatRelativeTime, parseUtcTimestamp } from "./utils";
+import { dailyChartData, dailyChartOptions } from "./usageCharts";
 import { fetchQualitySeries, type QualityRow } from "./adminApi";
 import { buildAllSeries, type SeriesPanel } from "./qualitySeries";
 import { useLineHighlight, type HighlightHandlers } from "./lineHighlight";
@@ -163,6 +166,16 @@ function qualityChartOptions(title: string, hl: HighlightHandlers, yMax?: number
   };
 }
 
+const USAGE_METRICS = [
+  { label: "Conversations", rgb: "63, 81, 181", value: (d: UsageDataPoint) => d.conversations },
+  { label: "Unique users", rgb: "233, 30, 99", value: (d: UsageDataPoint) => d.unique_users },
+];
+const COST_METRICS = [
+  { label: "USD", rgb: "63, 81, 181", value: (d: CostDataPoint) => d.usd },
+];
+const USAGE_CHART_OPTIONS = dailyChartOptions(1, true);
+const COST_CHART_OPTIONS = dailyChartOptions(2, false);
+
 export default function AdminPage() {
   const navigate = useNavigate();
   const theme = useTheme();
@@ -182,7 +195,7 @@ export default function AdminPage() {
 
   // analytics
   const [analyticsPeriod, setAnalyticsPeriod] = useState<"week" | "month" | "year">("week");
-  const [analyticsData, setAnalyticsData] = useState<UsageDataPoint[]>([]);
+  const [analyticsData, setAnalyticsData] = useState<UsageAnalyticsResponse | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   // usage (LLM cost) state — lazy-loaded when the tab is first activated, refetched per period
@@ -223,8 +236,7 @@ export default function AdminPage() {
   const loadAnalytics = useCallback(async () => {
     setAnalyticsLoading(true);
     try {
-      const result = await fetchUsageAnalytics(analyticsPeriod);
-      setAnalyticsData(result.data);
+      setAnalyticsData(await fetchUsageAnalytics(analyticsPeriod));
     } catch {
       // analytics errors are non-critical
     } finally {
@@ -286,7 +298,7 @@ export default function AdminPage() {
     fetchAdminFeedback({ limit: 0 }).then((r) => setFeedbackLatestAt(r.latestAt)).catch(() => {});
   }, []);
 
-  // the Usage tab fetches when opened and again whenever its period changes
+  // the Cost and usage tab fetches when opened and again whenever its period changes
   useEffect(() => {
     if (activeTab === 1) loadCost();
   }, [activeTab, loadCost]);
@@ -353,59 +365,21 @@ export default function AdminPage() {
     }
   };
 
-  const chartSeries = fillUsageGaps(analyticsData);
-  const chartData = {
-    labels: chartSeries.map((d) => d.date),
-    datasets: [
-      {
-        label: "Conversations",
-        data: chartSeries.map((d) => d.conversations),
-        borderColor: "rgb(63, 81, 181)",
-        backgroundColor: "rgba(63, 81, 181, 0.1)",
-        tension: 0.3,
-      },
-      {
-        label: "Unique Users",
-        data: chartSeries.map((d) => d.unique_users),
-        borderColor: "rgb(233, 30, 99)",
-        backgroundColor: "rgba(233, 30, 99, 0.1)",
-        tension: 0.3,
-      },
-    ],
-  };
-
-  const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false as const,
-    plugins: {
-      legend: { position: "top" as const },
-    },
-    scales: {
-      y: { beginAtZero: true, ticks: { stepSize: 1 } },
-    },
-  };
-
-  const costSeries = fillDateGaps(cost?.daily ?? [], (date) => ({ date, usd: 0 }));
-  const costChartData = {
-    labels: costSeries.map((d) => d.date),
-    datasets: [
-      {
-        label: "USD",
-        data: costSeries.map((d) => d.usd),
-        borderColor: "rgb(63, 81, 181)",
-        backgroundColor: "rgba(63, 81, 181, 0.1)",
-        tension: 0.3,
-      },
-    ],
-  };
-  const costChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false as const,
-    plugins: { legend: { position: "top" as const } },
-    scales: { y: { beginAtZero: true } },
-  };
+  const chartData = useMemo(
+    () =>
+      dailyChartData(
+        analyticsData?.leadIn ?? [],
+        analyticsData?.data ?? [],
+        (date) => ({ date, unique_users: 0, conversations: 0 }),
+        USAGE_METRICS
+      ),
+    [analyticsData]
+  );
+  const costChartData = useMemo(
+    () =>
+      dailyChartData(cost?.leadIn ?? [], cost?.daily ?? [], (date) => ({ date, usd: 0 }), COST_METRICS),
+    [cost]
+  );
 
   // filter to conversations on/after the configurable start date before
   // aggregating. createdAt is "YYYY-MM-DD ..."; its leading 10 chars sort
@@ -541,7 +515,7 @@ export default function AdminPage() {
         sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
       >
         <Tab label="Conversations" />
-        <Tab label="Usage" />
+        <Tab label="Cost and usage" />
         <Tab label={feedbackLabel} />
         <Tab label="Quality plots" />
       </Tabs>
@@ -575,7 +549,7 @@ export default function AdminPage() {
                   <CircularProgress size={24} />
                 </Box>
               ) : (
-                <Line data={chartData} options={chartOptions} />
+                <Line data={chartData} options={USAGE_CHART_OPTIONS} />
               )}
             </Box>
           </Paper>
@@ -589,7 +563,7 @@ export default function AdminPage() {
         </>
       )}
 
-      {/* Tab 1: Usage — LLM cost per day and per user over the same period */}
+      {/* Tab 1: Cost and usage — LLM cost per day and per user over the same period */}
       {activeTab === 1 && (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
@@ -614,7 +588,7 @@ export default function AdminPage() {
                   <CircularProgress size={24} />
                 </Box>
               ) : (
-                <Line data={costChartData} options={costChartOptions} />
+                <Line data={costChartData} options={COST_CHART_OPTIONS} />
               )}
             </Box>
           </Paper>

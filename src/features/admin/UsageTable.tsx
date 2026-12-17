@@ -66,7 +66,7 @@ interface Props {
   isXs: boolean;
 }
 
-/** Per-user LLM spend for the Usage tab; sorts, filters and pages client-side like ConversationsTable. */
+/** Per-user LLM spend for the Cost and usage tab; sorts, filters and pages client-side like ConversationsTable. */
 const UsageTable = ({ users, isLoading, isXs }: Props) => {
   const columns = useMemo(getColumns, []);
   const total = users.reduce((sum, u) => sum + u.usd, 0);

@@ -55,6 +55,8 @@ export interface UsageDataPoint {
 
 export interface UsageAnalyticsResponse {
   period: string;
+  // the days just before the period, for the trailing average only
+  leadIn: UsageDataPoint[];
   data: UsageDataPoint[];
 }
 
@@ -63,7 +65,7 @@ export interface CostDataPoint {
   usd: number;
 }
 
-// one Usage-tab table row: the user's conversations opened in the period, and every turn
+// one Cost-and-usage-tab table row: the user's conversations opened in the period, and every turn
 // they were billed for in it, which need not be turns of those conversations
 export interface UserUsageRow {
   user: string;
@@ -78,6 +80,8 @@ export interface UserUsageRow {
 
 export interface CostAnalyticsResponse {
   period: string;
+  // as in UsageAnalyticsResponse
+  leadIn: CostDataPoint[];
   daily: CostDataPoint[];
   users: UserUsageRow[];
 }
@@ -112,9 +116,7 @@ export interface FeedbackListResponse {
 
 /**
  * Fetches the whole session list in one request: the Conversations tab sorts, filters and
- * paginates client-side, so the server's own filter and paging params go unused. The endpoint
- * costs one message read per session, which measures in the tens of milliseconds at the
- * current few-hundred-session scale — revisit if that grows by an order of magnitude.
+ * paginates client-side, so the server's own filter and paging params go unused.
  */
 export async function fetchAdminSessions(
   opts: { limit?: number; offset?: number } = {}
@@ -170,7 +172,8 @@ export async function fetchUsageAnalytics(
     credentials: "include",
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const body = await response.json();
+  return { period: body.period, leadIn: body.lead_in ?? [], data: body.data ?? [] };
 }
 
 export async function fetchCostAnalytics(
@@ -183,6 +186,7 @@ export async function fetchCostAnalytics(
   const data = await response.json();
   return {
     period: data.period,
+    leadIn: data.lead_in ?? [],
     daily: data.daily ?? [],
     users: (data.users ?? []).map((u: any) => ({
       user: u.user,

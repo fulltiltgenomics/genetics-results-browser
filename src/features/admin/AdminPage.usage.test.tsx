@@ -13,7 +13,7 @@ const fetchCostAnalytics = vi.fn();
 vi.mock("./adminApi", () => ({
   fetchAdminSessions: vi.fn(async () => ({ sessions: [], total: 0, limit: 100, offset: 0 })),
   fetchAdminSessionDetail: vi.fn(),
-  fetchUsageAnalytics: vi.fn(async () => ({ period: "week", data: [] })),
+  fetchUsageAnalytics: vi.fn(async () => ({ period: "week", leadIn: [], data: [] })),
   fetchCostAnalytics: (period: string) => fetchCostAnalytics(period),
   fetchAdminFeedback: vi.fn(async () => ({ items: [], total: 0, latestAt: null, limit: 0, offset: 0 })),
   fetchQualitySeries: vi.fn(async () => []),
@@ -23,6 +23,7 @@ import AdminPage from "./AdminPage";
 
 const WEEK: CostAnalyticsResponse = {
   period: "week",
+  leadIn: [{ date: "2026-09-09", usd: 4.5 }],
   daily: [
     { date: "2026-09-10", usd: 1.5 },
     { date: "2026-09-12", usd: 2.25 },
@@ -35,13 +36,14 @@ const WEEK: CostAnalyticsResponse = {
 
 const MONTH: CostAnalyticsResponse = {
   period: "month",
+  leadIn: [],
   daily: [{ date: "2026-08-20", usd: 10 }],
   users: [{ user: "cat@example.org", conversations: 1, avgMessages: 2, maxMessages: 2, usd: 10, avgUsd: 10, maxUsd: 10 }],
 };
 
 async function openUsageTab() {
   render(<AdminPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "Usage" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Cost and usage" }));
   await waitFor(() => expect(fetchCostAnalytics).toHaveBeenCalled());
 }
 
@@ -50,7 +52,7 @@ const rowCells = (username: string) =>
     .getAllByRole("cell")
     .map((c) => c.textContent);
 
-describe("AdminPage Usage tab", () => {
+describe("AdminPage Cost and usage tab", () => {
   beforeEach(() => {
     fetchCostAnalytics.mockReset();
     lineProps.mockReset();
@@ -62,7 +64,7 @@ describe("AdminPage Usage tab", () => {
   it("sits after Conversations and does not fetch until opened", async () => {
     render(<AdminPage />);
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(tabs.slice(0, 2)).toEqual(["Conversations", "Usage"]);
+    expect(tabs.slice(0, 2)).toEqual(["Conversations", "Cost and usage"]);
     expect(fetchCostAnalytics).not.toHaveBeenCalled();
   });
 
@@ -84,14 +86,15 @@ describe("AdminPage Usage tab", () => {
     expect(screen.getByText(/2 of 2 users, 3\.75 USD total/)).toBeTruthy();
   });
 
-  it("plots one USD line over every day of the window, zero-filled", async () => {
+  it("plots USD and its 7-day average over every day of the window, zero-filled", async () => {
     await openUsageTab();
     await screen.findByText("ann");
     const data = lineProps.mock.calls.at(-1)![0].data;
-    expect(data.datasets).toHaveLength(1);
-    expect(data.datasets[0].label).toBe("USD");
+    expect(data.datasets.map((d: any) => d.label)).toEqual(["USD", "USD, 7-day average"]);
     expect(data.labels).toEqual(["2026-09-10", "2026-09-11", "2026-09-12"]);
     expect(data.datasets[0].data).toEqual([1.5, 0, 2.25]);
+    // the lead-in day feeds the averages without being plotted
+    expect(data.datasets[1].data).toEqual([3, 2, 2.0625]);
   });
 
   it("refetches plot and table together when the period changes", async () => {

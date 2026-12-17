@@ -17,8 +17,8 @@ vi.mock("./adminApi", () => ({
     offset: 0,
   })),
   fetchAdminSessionDetail: (id: string) => fetchAdminSessionDetail(id),
-  fetchUsageAnalytics: vi.fn(async () => ({ period: "week", data: [] })),
-  fetchCostAnalytics: vi.fn(async () => ({ period: "week", daily: [], users: [] })),
+  fetchUsageAnalytics: vi.fn(async () => ({ period: "week", leadIn: [], data: [] })),
+  fetchCostAnalytics: vi.fn(async () => ({ period: "week", leadIn: [], daily: [], users: [] })),
   fetchAdminFeedback: vi.fn(async () => ({
     items: [],
     total: 0,

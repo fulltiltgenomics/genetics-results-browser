@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { fillDateGaps, fillUsageGaps, localDayKey, parseUtcTimestamp, withinDayRange } from "./utils";
+import { describe, it, expect, afterEach } from "vitest";
+import { fillDateGaps, localDayKey, parseUtcTimestamp, withinDayRange } from "./utils";
 
 describe("parseUtcTimestamp", () => {
   it("reads an offset-less admin timestamp as UTC, not local time", () => {
@@ -83,19 +83,6 @@ describe("withinDayRange", () => {
     expect(withinDayRange("2026-04-27", ["2026-04-28", ""])).toBe(false);
     expect(withinDayRange("2026-04-27", ["", "2026-04-28"])).toBe(true);
     expect(withinDayRange("2026-04-29", ["", "2026-04-28"])).toBe(false);
-  });
-});
-
-describe("fillUsageGaps", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("inserts zero rows for missing days", () => {
-    const filled = fillUsageGaps([
-      { date: "2026-04-01", unique_users: 2, conversations: 5 },
-      { date: "2026-04-03", unique_users: 1, conversations: 1 },
-    ]);
-    expect(filled.map((d) => d.date)).toEqual(["2026-04-01", "2026-04-02", "2026-04-03"]);
-    expect(filled[1]).toEqual({ date: "2026-04-02", unique_users: 0, conversations: 0 });
   });
 });
 
