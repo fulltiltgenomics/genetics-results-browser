@@ -13,7 +13,12 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { ExpandMore as ExpandMoreIcon, VisibilityOff } from "@mui/icons-material";
+import {
+  EditOutlined as EditIcon,
+  ExpandMore as ExpandMoreIcon,
+  VisibilityOff,
+} from "@mui/icons-material";
+import { InlineRenameField } from "./InlineRenameField";
 
 export interface ConversationAction {
   /** kept when the label changes: Share turns into Unshare while its popover hangs from the button */
@@ -30,14 +35,32 @@ export interface ConversationAction {
 export const ConversationBar = ({
   title,
   secret,
-  actions,
+  actions: otherActions,
+  rename,
 }: {
   title: string;
   secret: boolean;
   actions: ConversationAction[];
+  /** absent where the title is not the user's to change. `initial` is the stored title, which
+   *  `title` is not while the conversation is still unnamed */
+  rename?: { initial: string; onSubmit: (title: string) => Promise<void> };
 }) => {
   const compact = useMediaQuery(useTheme().breakpoints.down("md"));
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [renaming, setRenaming] = useState(false);
+
+  const actions: ConversationAction[] = rename
+    ? [
+        {
+          id: "rename",
+          label: "Rename",
+          tooltip: "Rename this conversation",
+          icon: <EditIcon fontSize="small" />,
+          onClick: () => setRenaming(true),
+        },
+        ...otherActions,
+      ]
+    : otherActions;
 
   const heading = (
     <Typography component="h1" noWrap title={title} sx={{ fontSize: "1rem", fontWeight: 500, minWidth: 0 }}>
@@ -47,7 +70,21 @@ export const ConversationBar = ({
 
   return (
     <>
-      {compact && actions.length > 0 ? (
+      {renaming && rename ? (
+        <InlineRenameField
+          initial={rename.initial}
+          ariaLabel={`Rename conversation: ${title}`}
+          onSubmit={rename.onSubmit}
+          onClose={() => setRenaming(false)}
+          // the app bar has no height to give a hint line
+          showHint={false}
+          sx={{
+            flex: "0 1 420px",
+            minWidth: 120,
+            "& .MuiFormHelperText-root": { position: "absolute", top: "100%" },
+          }}
+        />
+      ) : compact && actions.length > 0 ? (
         <ButtonBase
           aria-label={`Conversation actions: ${title}`}
           aria-haspopup="menu"
@@ -76,7 +113,13 @@ export const ConversationBar = ({
         />
       )}
       {compact ? (
-        <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
+        // disableRestoreFocus: the menu's button is gone once Rename swaps the title for a
+        // field, and restoring focus there would take it from that field
+        <Menu
+          anchorEl={menuAnchor}
+          open={Boolean(menuAnchor)}
+          disableRestoreFocus
+          onClose={() => setMenuAnchor(null)}>
           {actions.map((action) => (
             <MenuItem
               key={action.id}

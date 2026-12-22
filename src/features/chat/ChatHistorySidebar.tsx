@@ -38,6 +38,7 @@ import {
 import type { ChatSession } from "./chatHistoryApi";
 import { listProjectSessions } from "./chatHistoryApi";
 import type { Project } from "./chat.types";
+import { InlineRenameField } from "./InlineRenameField";
 
 interface ChatHistorySidebarProps {
   // the app navigation, shown between the new-chat buttons and the history
@@ -61,6 +62,8 @@ interface ChatHistorySidebarProps {
   onNewChatInProject?: (projectId: string) => void;
   onCreateProject?: (name: string) => Promise<Project>;
   onRenameProject?: (projectId: string, name: string) => Promise<void>;
+  // rejects on failure, so the row's field can show why
+  onRenameSession?: (sessionId: string, title: string) => Promise<void>;
   onDeleteProject?: (projectId: string, withSessions: boolean) => Promise<void>;
   // `previousProjectId` is where the row sits now, which only the sidebar knows for a row
   // past the session list's cap; the parent rolls back to it when the move fails
@@ -120,6 +123,8 @@ interface SessionRowProps {
   // true while this row's own "⋯" menu is open; MUI portals the menu and autofocuses its
   // list, so the row's onBlur sees a relatedTarget outside itself and must not hide the row
   menuOpen?: boolean;
+  // set while this row's title is being edited in place
+  rename?: { onSubmit: (title: string) => Promise<void>; onClose: () => void };
   draggable?: boolean;
   dragging?: boolean;
   onDragStart?: (e: React.DragEvent, session: ChatSession) => void;
@@ -138,11 +143,29 @@ const SessionRow = ({
   onTogglePin,
   onOpenRowMenu,
   menuOpen = false,
+  rename,
   draggable = false,
   dragging = false,
   onDragStart,
   onDragEnd,
 }: SessionRowProps) => {
+  const labelRef = useRef<HTMLElement>(null);
+  const [tipOpen, setTipOpen] = useState(false);
+
+  if (rename) {
+    return (
+      <ListItem disablePadding>
+        <InlineRenameField
+          initial={session.title ?? ""}
+          ariaLabel={`Rename conversation: ${sessionLabel(session)}`}
+          onSubmit={rename.onSubmit}
+          onClose={rename.onClose}
+          sx={{ flex: 1, px: 2, py: 0.5 }}
+        />
+      </ListItem>
+    );
+  }
+
   // keep the row revealed while it owns the open menu, or closing the menu (which blurs
   // its portaled list back to nothing under the row) would unmount its own anchorEl
   const revealed = hovered || menuOpen;
@@ -225,18 +248,36 @@ const SessionRow = ({
         if (menuOpen) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node)) onHoverChange(null);
       }}>
-      <ListItemButton
-        selected={active}
-        onClick={() => onSelect(session.id)}
-        sx={{ mx: 1, px: 1, py: 0.25, minHeight: 34, borderRadius: 2 }}>
-        <ListItemText
-          primary={
-            <Typography variant="body2" noWrap sx={{ fontWeight: active ? 600 : 400 }}>
-              {sessionLabel(session)}
-            </Typography>
-          }
-        />
-      </ListItemButton>
+      {/* the full title, offered only when the row cuts it short; it opens over the chat
+          pane so it covers neither the row's actions nor its neighbours */}
+      <Tooltip
+        title={sessionLabel(session)}
+        placement="right"
+        enterDelay={400}
+        enterNextDelay={400}
+        open={tipOpen && !menuOpen}
+        onOpen={() => {
+          const el = labelRef.current;
+          if (el && el.scrollWidth > el.clientWidth) setTipOpen(true);
+        }}
+        onClose={() => setTipOpen(false)}>
+        <ListItemButton
+          selected={active}
+          onClick={() => onSelect(session.id)}
+          sx={{ mx: 1, px: 1, py: 0.25, minHeight: 34, borderRadius: 2 }}>
+          <ListItemText
+            primary={
+              <Typography
+                ref={labelRef}
+                variant="body2"
+                noWrap
+                sx={{ fontWeight: active ? 600 : 400 }}>
+                {sessionLabel(session)}
+              </Typography>
+            }
+          />
+        </ListItemButton>
+      </Tooltip>
     </ListItem>
   );
 };
@@ -266,6 +307,7 @@ export const ChatHistorySidebar = ({
   onNewChatInProject,
   onCreateProject,
   onRenameProject,
+  onRenameSession,
   onDeleteProject,
   onMoveSession,
   onOpenProjectMemory,
@@ -297,6 +339,7 @@ export const ChatHistorySidebar = ({
   const [renameError, setRenameError] = useState<string | null>(null);
   const [deleteProjectError, setDeleteProjectError] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<{ anchor: HTMLElement; session: ChatSession } | null>(null);
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
   // non-null while the "New project…" field inside the move menu is open
   const [moveNewName, setMoveNewName] = useState<string | null>(null);
   // filing by drag uses the native HTML5 drag events rather than a drag library: the
@@ -430,6 +473,19 @@ export const ChatHistorySidebar = ({
     } catch {
       setCachedPin(wasPinned);
     }
+  };
+
+  const renameSession = async (sessionId: string, title: string) => {
+    await onRenameSession!(sessionId, title);
+    // the parent renames the row in its own list; one past that list's cap lives only here
+    setProjectSessions((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).map(([id, list]) => [
+          id,
+          list.map((s) => (s.id === sessionId ? { ...s, title, preview: undefined } : s)),
+        ]),
+      ),
+    );
   };
 
   /** the cached per-project lists are only correct until the session list changes under them:
@@ -570,9 +626,19 @@ export const ChatHistorySidebar = ({
       onDelete={handleDeleteClick}
       onTogglePin={handlePinClick}
       onOpenRowMenu={
-        filingEnabled ? (e, s) => setRowMenu({ anchor: e.currentTarget, session: s }) : undefined
+        filingEnabled || onRenameSession
+          ? (e, s) => setRowMenu({ anchor: e.currentTarget, session: s })
+          : undefined
       }
       menuOpen={rowMenu?.session.id === session.id}
+      rename={
+        renamingSessionId === session.id
+          ? {
+              onSubmit: (title) => renameSession(session.id, title),
+              onClose: () => setRenamingSessionId(null),
+            }
+          : undefined
+      }
       // with no project to drop into, a drag would have nowhere to land
       draggable={filingEnabled && projects.length > 0}
       dragging={draggingId === session.id}
@@ -890,25 +956,40 @@ export const ChatHistorySidebar = ({
         </MenuItem>
       </Menu>
 
-      {/* the row's "⋯" opens the project list directly. It opens to the right of the button,
-          over the chat pane, so it never covers the titles of the rows beneath it */}
+      {/* the row's "⋯" menu. It opens to the right of the button, over the chat pane, so it
+          never covers the titles of the rows beneath it. disableRestoreFocus for the same
+          reason as the project menu: Rename replaces the row, button included, with a field */}
       <Menu
         anchorEl={rowMenu?.anchor ?? null}
         open={Boolean(rowMenu)}
+        disableRestoreFocus
         onClose={closeRowMenus}
         anchorOrigin={{ vertical: "top", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "left" }}>
-        <ListSubheader disableSticky sx={{ lineHeight: "32px" }}>
-          Move to
-        </ListSubheader>
-        {projects
-          .filter((p) => p.id !== rowMenu?.session.projectId)
-          .map((project) => (
-            <MenuItem key={project.id} onClick={() => applyMove(rowMenu!.session, project.id)}>
-              {project.name}
-            </MenuItem>
-          ))}
-        {moveNewName === null ? (
+        {onRenameSession && (
+          <MenuItem
+            onClick={() => {
+              setRenamingSessionId(rowMenu!.session.id);
+              closeRowMenus();
+            }}>
+            Rename
+          </MenuItem>
+        )}
+        {onRenameSession && filingEnabled && <Divider />}
+        {filingEnabled && (
+          <ListSubheader disableSticky sx={{ lineHeight: "32px" }}>
+            Move to
+          </ListSubheader>
+        )}
+        {filingEnabled &&
+          projects
+            .filter((p) => p.id !== rowMenu?.session.projectId)
+            .map((project) => (
+              <MenuItem key={project.id} onClick={() => applyMove(rowMenu!.session, project.id)}>
+                {project.name}
+              </MenuItem>
+            ))}
+        {!filingEnabled ? null : moveNewName === null ? (
           <MenuItem onClick={() => setMoveNewName("")}>New project…</MenuItem>
         ) : (
           <MenuItem disableRipple onKeyDown={(e) => e.stopPropagation()}>

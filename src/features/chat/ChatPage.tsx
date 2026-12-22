@@ -16,6 +16,7 @@ import {
   deleteSession,
   saveMessage,
   generateTitle,
+  renameSession,
   getAttachment,
   uploadAttachment,
   shareSession,
@@ -672,6 +673,15 @@ const ChatPage = () => {
     }
   };
 
+  // rejects on failure: the field that asked stays open and shows why
+  const handleRenameSession = async (sessionId: string, title: string) => {
+    await renameSession(sessionId, title);
+    setSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, title, preview: undefined } : s)),
+    );
+    setActiveSession((prev) => (prev?.id === sessionId ? { ...prev, title } : prev));
+  };
+
   // the loaded detail wins over the session list, which is capped at 50 and may not have
   // resolved at all on a deep link; it is only trusted while it describes the open conversation
   const activeSessionProjectId =
@@ -899,6 +909,16 @@ const ChatPage = () => {
         <Skeleton width={220} />
       ) : (
         <ConversationBar
+          // an open rename field belongs to the conversation it was opened on
+          key={activeSessionId ?? "none"}
+          rename={
+            isOwnChat && activeSessionId
+              ? {
+                  initial: activeSession?.title ?? "",
+                  onSubmit: (title) => handleRenameSession(activeSessionId, title),
+                }
+              : undefined
+          }
           title={
             isSecretChat
               ? "Secret Chat"
@@ -963,6 +983,7 @@ const ChatPage = () => {
           onNewChatInProject={(projectId) => handleNewChat(projectId)}
           onCreateProject={createProject}
           onRenameProject={renameProject}
+          onRenameSession={handleRenameSession}
           onDeleteProject={handleDeleteProject}
           onMoveSession={handleMoveSession}
           onOpenProjectMemory={setMemoryProjectId}

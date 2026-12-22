@@ -132,6 +132,19 @@ export async function shareSession(
   }
 }
 
+/** the server trims the title and refuses a blank one */
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  const response = await fetch(`${chatUrl}/v1/chat/sessions/${sessionId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ title }),
+  });
+  if (!response.ok) {
+    throw await toError(response);
+  }
+}
+
 /** secret chats have no server row and so are never a valid sessionId here; the caller hides
  * the pin control for them rather than relying on this 404ing */
 export async function pinSession(sessionId: string, pinned: boolean): Promise<void> {
