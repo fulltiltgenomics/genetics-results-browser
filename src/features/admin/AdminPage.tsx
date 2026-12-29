@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo, Fragment } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, Fragment, type ReactNode } from "react";
 import {
   Box,
   Typography,
@@ -68,7 +68,7 @@ import UsageTable from "./UsageTable";
 // the transcript renderer and the export converter the chat itself uses: an admin viewing a
 // stored conversation sees exactly what its owner saw, markers included
 import { MessageContent } from "../chat/MessageContent";
-import { messageContentToMarkdown } from "../chat/exportChat";
+import { escapeHtml, makeFilename, messageContentToMarkdown } from "../chat/exportChat";
 
 ChartJS.register(
   CategoryScale,
@@ -101,14 +101,6 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function makeFilename(title: string, ext: string): string {
-  return title.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() + `-export.${ext}`;
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // stable colour palette for the multi-line quality plots; a label always maps to
@@ -176,6 +168,45 @@ const COST_METRICS = [
 const USAGE_CHART_OPTIONS = dailyChartOptions(1, true);
 const COST_CHART_OPTIONS = dailyChartOptions(2, false);
 
+type Period = "week" | "month" | "year";
+
+// a chart under its own period switch, replaced by a spinner while its data loads
+const PeriodChart = ({
+  period,
+  onPeriodChange,
+  loading,
+  children,
+}: {
+  period: Period;
+  onPeriodChange: (period: Period) => void;
+  loading: boolean;
+  children: ReactNode;
+}) => (
+  <Paper sx={{ p: 2, mb: 3 }}>
+    <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
+      <ToggleButtonGroup
+        size="small"
+        value={period}
+        exclusive
+        onChange={(_, v) => v && onPeriodChange(v)}
+      >
+        <ToggleButton value="week">Week</ToggleButton>
+        <ToggleButton value="month">Month</ToggleButton>
+        <ToggleButton value="year">Year</ToggleButton>
+      </ToggleButtonGroup>
+    </Box>
+    <Box sx={{ height: { xs: 200, md: 250 } }}>
+      {loading ? (
+        <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%" }}>
+          <CircularProgress size={24} />
+        </Box>
+      ) : (
+        children
+      )}
+    </Box>
+  </Paper>
+);
+
 export default function AdminPage() {
   const navigate = useNavigate();
   const theme = useTheme();
@@ -194,12 +225,12 @@ export default function AdminPage() {
   const [copyTooltip, setCopyTooltip] = useState("Copy ID");
 
   // analytics
-  const [analyticsPeriod, setAnalyticsPeriod] = useState<"week" | "month" | "year">("week");
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<Period>("week");
   const [analyticsData, setAnalyticsData] = useState<UsageAnalyticsResponse | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   // usage (LLM cost) state — lazy-loaded when the tab is first activated, refetched per period
-  const [costPeriod, setCostPeriod] = useState<"week" | "month" | "year">("week");
+  const [costPeriod, setCostPeriod] = useState<Period>("week");
   const [cost, setCost] = useState<CostAnalyticsResponse | null>(null);
   const [costLoading, setCostLoading] = useState(false);
 
@@ -530,29 +561,9 @@ export default function AdminPage() {
       {activeTab === 0 && (
         <>
           {/* Analytics */}
-          <Paper sx={{ p: 2, mb: 3 }}>
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-              <ToggleButtonGroup
-                size="small"
-                value={analyticsPeriod}
-                exclusive
-                onChange={(_, v) => v && setAnalyticsPeriod(v)}
-              >
-                <ToggleButton value="week">Week</ToggleButton>
-                <ToggleButton value="month">Month</ToggleButton>
-                <ToggleButton value="year">Year</ToggleButton>
-              </ToggleButtonGroup>
-            </Box>
-            <Box sx={{ height: { xs: 200, md: 250 } }}>
-              {analyticsLoading ? (
-                <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%" }}>
-                  <CircularProgress size={24} />
-                </Box>
-              ) : (
-                <Line data={chartData} options={USAGE_CHART_OPTIONS} />
-              )}
-            </Box>
-          </Paper>
+          <PeriodChart period={analyticsPeriod} onPeriodChange={setAnalyticsPeriod} loading={analyticsLoading}>
+            <Line data={chartData} options={USAGE_CHART_OPTIONS} />
+          </PeriodChart>
 
           <ConversationsTable
             sessions={sessions}
@@ -569,29 +580,9 @@ export default function AdminPage() {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
             The amounts shown are list prices. Any discounts are not considered in these numbers.
           </Typography>
-          <Paper sx={{ p: 2, mb: 3 }}>
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-              <ToggleButtonGroup
-                size="small"
-                value={costPeriod}
-                exclusive
-                onChange={(_, v) => v && setCostPeriod(v)}
-              >
-                <ToggleButton value="week">Week</ToggleButton>
-                <ToggleButton value="month">Month</ToggleButton>
-                <ToggleButton value="year">Year</ToggleButton>
-              </ToggleButtonGroup>
-            </Box>
-            <Box sx={{ height: { xs: 200, md: 250 } }}>
-              {costLoading ? (
-                <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%" }}>
-                  <CircularProgress size={24} />
-                </Box>
-              ) : (
-                <Line data={costChartData} options={COST_CHART_OPTIONS} />
-              )}
-            </Box>
-          </Paper>
+          <PeriodChart period={costPeriod} onPeriodChange={setCostPeriod} loading={costLoading}>
+            <Line data={costChartData} options={COST_CHART_OPTIONS} />
+          </PeriodChart>
 
           <UsageTable users={cost?.users ?? []} isLoading={costLoading} isXs={isXs} />
         </>

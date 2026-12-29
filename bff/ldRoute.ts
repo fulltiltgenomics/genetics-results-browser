@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { config } from "./config.js";
+import { sendExternalFailure } from "./externalApi.js";
 
 // the LD service is slower than genetics-results-api (a 1.5Mb window is ~700KB of JSON and takes a
 // couple of seconds), so it gets a longer leash than upstream.ts's 30s default
@@ -92,14 +93,7 @@ export const createLdRoute = (): Router => {
       const body = await upstream.text();
       res.type("application/json").send(body);
     } catch (err) {
-      const timedOut = (err as Error)?.name === "AbortError";
-      console.error(`[bff] ld ${timedOut ? "timeout" : "error"} for ${variant}:`, err);
-      res
-        .status(timedOut ? 504 : 502)
-        .json({
-          error: timedOut ? "gateway_timeout" : "bad_gateway",
-          message: timedOut ? "LD API timed out" : "LD API unreachable",
-        });
+      sendExternalFailure(res, err, "ld", "LD API", variant);
     } finally {
       clearTimeout(timer);
     }

@@ -4,8 +4,7 @@ import { APP_NAME } from "../../config/appName";
 import { TOOL_CALL_MARKER_REGEX, decodeToolCallMarker } from "./toolCallMarker";
 import { FILE_MARKER_REGEX, decodeFileName } from "./fileMarker";
 import { downloadBlob } from "./downloadBlob";
-
-const IMAGE_MARKER_REGEX = /\[IMAGE:([^:]+):([^:]+):([^\]]+)\]/g;
+import { IMAGE_MARKER_REGEX } from "./imageMarker";
 
 /**
  * A tool call as markdown. Expanded rather than collapsed: an export is read outside the
@@ -68,7 +67,7 @@ export function buildChatMarkdown(messages: ChatMessage[]): string {
   return parts.join("\n\n---\n\n");
 }
 
-function makeFilename(title: string, ext: string): string {
+export function makeFilename(title: string, ext: string): string {
   return title.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() + `-export.${ext}`;
 }
 
@@ -119,6 +118,6 @@ ${bodyHtml}
   downloadBlob(html, makeFilename(title, "html"), "text/html");
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

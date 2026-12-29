@@ -38,11 +38,44 @@ export const afRepr = (af: number | null): string => {
 };
 
 /**
+ * gnomAD AF column for the selected population, for any table whose rows carry a variant and its
+ * gnomAD frequencies. Hovering shows the per-population AF plot and the gnomAD link.
+ */
+export const gnomadAfColumn = <T extends { variant: string; gnomad?: GnomadFreq }>(
+  selectedPopulation: string | undefined
+): MRT_ColumnDef<T> => ({
+  accessorFn: (row) => afRepr(gnomadAf(row.gnomad, selectedPopulation)),
+  id: "gnomad_af",
+  header: `${selectedPopulation || "global"} AF`,
+  filterFn: "contains",
+  muiFilterTextFieldProps: { placeholder: "filter" },
+  sortingFn: (a, b) => {
+    const av = gnomadAf(a.original.gnomad, selectedPopulation);
+    const bv = gnomadAf(b.original.gnomad, selectedPopulation);
+    // sort missing/NaN to the bottom
+    const an = av === null || Number.isNaN(av) ? Number.POSITIVE_INFINITY : av;
+    const bn = bv === null || Number.isNaN(bv) ? Number.POSITIVE_INFINITY : bv;
+    return an - bn;
+  },
+  sortDescFirst: false,
+  size: 80,
+  Cell: ({ row }) => {
+    const text = afRepr(gnomadAf(row.original.gnomad, selectedPopulation));
+    if (!row.original.gnomad) return text;
+    return (
+      <GnomadAfTooltip variant={row.original.variant} gnomad={row.original.gnomad}>
+        {text}
+      </GnomadAfTooltip>
+    );
+  },
+});
+
+/**
  * The "top association" for a variant: the (already stage-2 filtered) credible-set membership with
  * the largest mlog10p, i.e. the most significant trait. mlog10p can be null (some open_targets rows)
  * — those rank to the bottom. Returns undefined when the variant has no credible sets after filtering.
  */
-const topCredibleSet = (row: VariantResult): CredibleSetMembership | undefined => {
+export const topCredibleSet = (row: VariantResult): CredibleSetMembership | undefined => {
   let best: CredibleSetMembership | undefined;
   let bestM = Number.NEGATIVE_INFINITY;
   for (const cs of row.credibleSets) {
@@ -102,7 +135,7 @@ const topAssocLabel = (
  * columns. Each trait's direction is taken from its most significant (max mlog10p) credible set so a
  * trait counts once, even when the variant is in several of its credible sets.
  */
-const traitDirectionCounts = (row: VariantResult): { up: number; down: number } => {
+export const traitDirectionCounts = (row: VariantResult): { up: number; down: number } => {
   const repByTrait = new Map<string, CredibleSetMembership>();
   for (const cs of row.credibleSets) {
     const key = `${cs.resource}|${cs.trait}`;
@@ -146,33 +179,7 @@ export const getVariantMainTableColumnsNormalized = (
       muiFilterTextFieldProps: { placeholder: "rsid" },
       size: 90,
     },
-    {
-      accessorFn: (row) => afRepr(gnomadAf(row.gnomad, selectedPopulation)),
-      id: "gnomad_af",
-      header: `${selectedPopulation || "global"} AF`,
-      filterFn: "contains",
-      muiFilterTextFieldProps: { placeholder: "filter" },
-      sortingFn: (a, b) => {
-        const av = gnomadAf(a.original.gnomad, selectedPopulation);
-        const bv = gnomadAf(b.original.gnomad, selectedPopulation);
-        // sort missing/NaN to the bottom
-        const an = av === null || Number.isNaN(av) ? Number.POSITIVE_INFINITY : av;
-        const bn = bv === null || Number.isNaN(bv) ? Number.POSITIVE_INFINITY : bv;
-        return an - bn;
-      },
-      sortDescFirst: false,
-      size: 80,
-      // hover: per-population gnomAD AF log plot + gnomAD link (restored from the legacy table)
-      Cell: ({ row }) => {
-        const text = afRepr(gnomadAf(row.original.gnomad, selectedPopulation));
-        if (!row.original.gnomad) return text;
-        return (
-          <GnomadAfTooltip variant={row.original.variant} gnomad={row.original.gnomad}>
-            {text}
-          </GnomadAfTooltip>
-        );
-      },
-    },
+    gnomadAfColumn(selectedPopulation),
     {
       accessorFn: (row) => cleanConsequence(row.annotation.consequence ?? ""),
       id: "consequence",

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { TtlLruCache } from "./cache.js";
 import { config } from "./config.js";
+import { sendExternalFailure } from "./externalApi.js";
 import type { GeneAnnotation, GoTerm } from "./geneAnnotationTypes.js";
 
 const MYGENE_TIMEOUT_MS = 15_000;
@@ -162,12 +163,7 @@ export const createGeneAnnotationRoute = (): Router => {
       cache.set(hgncId, annotation);
       res.json(annotation);
     } catch (err) {
-      const timedOut = (err as Error)?.name === "AbortError";
-      console.error(`[bff] mygene ${timedOut ? "timeout" : "error"} for ${hgncId}:`, err);
-      res.status(timedOut ? 504 : 502).json({
-        error: timedOut ? "gateway_timeout" : "bad_gateway",
-        message: timedOut ? "mygene.info timed out" : "mygene.info unreachable",
-      });
+      sendExternalFailure(res, err, "mygene", "mygene.info", hgncId);
     } finally {
       clearTimeout(timer);
     }

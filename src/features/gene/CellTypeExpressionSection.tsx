@@ -8,7 +8,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { MaterialReactTable, MRT_Cell, MRT_ColumnDef, MRT_RowData } from "material-react-table";
+import { MaterialReactTable, MRT_ColumnDef } from "material-react-table";
 import {
   CellTypeExpressionNotConfigured,
   CellTypeExpressionNotYetAvailable,
@@ -23,6 +23,7 @@ import { naInfSort } from "../table/utils/sorting";
 import { DownloadButton, toolbarSx } from "../table/ExportToolbar";
 import CellTypeDotPlot from "./CellTypeDotPlot";
 import { CELLXGENE_GENE_EXPRESSION_URL, explorerUrl } from "./cellTypeDots";
+import { countCell, evidenceTableProps, numCell } from "./evidenceTable";
 import { exportCellTypeDatasets, exportCellTypeSummary } from "./geneEvidenceExport";
 
 /**
@@ -31,18 +32,6 @@ import { exportCellTypeDatasets, exportCellTypeSummary } from "./geneEvidenceExp
  */
 
 const DEFAULT_CELL_TYPES = 30;
-
-const numCell =
-  (precision: number) =>
-  <T extends MRT_RowData>({ cell }: { cell: MRT_Cell<T, unknown> }) => {
-    const v = cell.getValue<number | null>();
-    return v == null || Number.isNaN(v) ? "" : v.toPrecision(precision);
-  };
-
-const countCell = <T extends MRT_RowData>({ cell }: { cell: MRT_Cell<T, unknown> }) => {
-  const v = cell.getValue<number | null>();
-  return v == null ? "" : v.toLocaleString();
-};
 
 const summaryColumns: MRT_ColumnDef<CellTypeExpressionSummaryRow>[] = [
   { accessorKey: "cellType", header: "cell type", id: "cellType", size: 200 },
@@ -157,15 +146,6 @@ const datasetColumns: MRT_ColumnDef<CellTypeExpressionDatasetRow>[] = [
     Cell: numCell(3),
   },
 ];
-
-const tableProps = {
-  enableTopToolbar: true,
-  enableColumnFilters: false,
-  enableGlobalFilter: false,
-  enableDensityToggle: false,
-  muiTableBodyCellProps: { sx: { fontSize: "0.75rem" } },
-  sortingFns: { naInfSort },
-} as const;
 
 const CellTypeExpressionSection = ({ geneName }: { geneName: string }) => {
   const summary = useCellTypeExpressionSummary(geneName);
@@ -283,7 +263,7 @@ const CellTypeExpressionSection = ({ geneName }: { geneName: string }) => {
               contribute.
             </Typography>
             <MaterialReactTable
-              {...tableProps}
+              {...evidenceTableProps}
               data={shownRows}
               columns={summaryColumns}
               enablePagination={shownRows.length > 20}
@@ -313,7 +293,7 @@ const CellTypeExpressionSection = ({ geneName }: { geneName: string }) => {
                 Datasets that did not measure this gene, or whose every group was suppressed, are absent.
               </Typography>
               <MaterialReactTable
-                {...tableProps}
+                {...evidenceTableProps}
                 data={datasetRows}
                 columns={datasetColumns}
                 enablePagination={datasetRows.length > 20}

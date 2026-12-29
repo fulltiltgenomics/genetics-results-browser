@@ -41,6 +41,20 @@ import { useInstructionSetsStore } from "./useInstructionSets";
 /**
  * Standalone chat page: the conversation, with the history in the app shell's sidebar.
  */
+// a session that was just created: nothing in it yet, and the caller owns it
+const emptySessionDetail = (id: string, createdAt: string, updatedAt: string): SessionDetail => ({
+  id,
+  title: null,
+  createdAt,
+  updatedAt,
+  rating: undefined,
+  comment: undefined,
+  phenotypeCode: undefined,
+  isOwner: true,
+  shared: false,
+  messages: [],
+});
+
 const ChatPage = () => {
   const { sessionId: urlSessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
@@ -160,18 +174,9 @@ const ChatPage = () => {
       // skip loading if we just created this session (it's empty)
       if (isNewSession.current) {
         isNewSession.current = false;
-        setActiveSession({
-          id: activeSessionId,
-          title: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          rating: undefined,
-          comment: undefined,
-          phenotypeCode: undefined,
-          isOwner: true,
-          shared: false,
-          messages: [],
-        });
+        setActiveSession(
+          emptySessionDetail(activeSessionId, new Date().toISOString(), new Date().toISOString())
+        );
       } else if (inlineSessionIdRef.current === activeSessionId) {
         // inline creation during first exchange - session already set, don't reload
         // ref is cleared in handleNewChat/handleSelectSession when user explicitly switches
@@ -269,18 +274,7 @@ const ChatPage = () => {
       inlineSessionIdRef.current = null;
       // clear stale messages before chatKey change triggers LLMChat remount
       setLoadedMessages(undefined);
-      setActiveSession({
-        id: session.id,
-        title: null,
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
-        rating: undefined,
-        comment: undefined,
-        phenotypeCode: undefined,
-        isOwner: true,
-        shared: false,
-        messages: [],
-      });
+      setActiveSession(emptySessionDetail(session.id, session.createdAt, session.updatedAt));
       setActiveSessionId(session.id);
       setChatKey(session.id);
       savedMessageIds.current = new Set();
@@ -517,18 +511,7 @@ const ChatPage = () => {
     inlineSessionIdRef.current = session.id;
     // from here on the composer reports its draft under the session
     chatDrafts.delete("new");
-    setActiveSession({
-      id: session.id,
-      title: null,
-      createdAt: session.createdAt,
-      updatedAt: session.updatedAt,
-      rating: undefined,
-      comment: undefined,
-      phenotypeCode: undefined,
-      isOwner: true,
-      shared: false,
-      messages: [],
-    });
+    setActiveSession(emptySessionDetail(session.id, session.createdAt, session.updatedAt));
     setSessions((prev) => [{ ...session, preview: undefined, rating: undefined }, ...prev]);
     setActiveSessionId(session.id);
     // prevent the URL useEffect from treating this as a fresh navigation

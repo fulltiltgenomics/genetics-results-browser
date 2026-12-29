@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { isCoding, isLoF } from "./coding";
 import { isCoding as bffIsCoding, isLoF as bffIsLoF } from "../../bff/coding";
 
@@ -59,13 +58,5 @@ describe("the coding definition", () => {
       expect(bffIsCoding(term), term).toBe(isCoding(term));
       expect(bffIsLoF(term), term).toBe(isLoF(term));
     }
-  });
-
-  it("keeps the two copies byte-identical below their headers", () => {
-    // they cannot import each other: the BFF tsconfig only includes ./bff/*.ts. A textual
-    // gate is what is left, and without it the pair drifts silently.
-    const body = (path: string) =>
-      readFileSync(path, "utf8").split("\n").filter((l) => !l.startsWith("//")).join("\n").trim();
-    expect(body("bff/coding.ts")).toBe(body("src/utils/coding.ts"));
   });
 });

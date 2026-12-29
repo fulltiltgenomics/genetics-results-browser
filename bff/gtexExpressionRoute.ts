@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { TtlLruCache } from "./cache.js";
 import { config } from "./config.js";
+import { ENSEMBL_GENE_ID_RE, sendExternalFailure } from "./externalApi.js";
 import type { GtexExpression } from "./geneAnnotationTypes.js";
 
 const GTEX_TIMEOUT_MS = 20_000;
@@ -9,9 +10,6 @@ const PAGE_SIZE = 250;
 // misbehaving upstream from being followed without end
 const MAX_PAGES = 5;
 
-// the id travels as a query parameter of fixed paths; the pattern keeps arbitrary text from being
-// forwarded and cached
-const ENSEMBL_GENE_ID_RE = /^ENSG\d{11}$/;
 const RELEASE_RE = /^gtex_(v\d+)$/;
 
 interface GtexDataset {
@@ -183,16 +181,14 @@ export const createGtexExpressionRoute = (): Router => {
       cache.set(ensemblId, normalized);
       res.json(normalized);
     } catch (err) {
-      const timedOut = (err as Error)?.name === "AbortError";
-      console.error(`[bff] gtex ${timedOut ? "timeout" : "error"} for ${ensemblId}:`, err);
-      res.status(timedOut ? 504 : 502).json({
-        error: timedOut ? "gateway_timeout" : "bad_gateway",
-        message: timedOut
-          ? "GTEx timed out"
-          : err instanceof UpstreamError
-            ? err.message
-            : "GTEx unreachable",
-      });
+      sendExternalFailure(
+        res,
+        err,
+        "gtex",
+        "GTEx",
+        ensemblId,
+        err instanceof UpstreamError ? err.message : undefined
+      );
     } finally {
       clearTimeout(timer);
     }

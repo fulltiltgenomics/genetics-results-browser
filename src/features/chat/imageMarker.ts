@@ -6,7 +6,7 @@
  * The payload must never travel back to the model: it is a picture the model cannot read,
  * charged as text on every replayed turn.
  */
-const IMAGE_MARKER_REGEX = /\[IMAGE:([^:\]]+):([^:\]]+):([^\]]+)\]/g;
+export const IMAGE_MARKER_REGEX = /\[IMAGE:([^:\]]+):([^:\]]+):([^\]]+)\]/g;
 
 /** Replace each marker's base64 with a note naming what the user was shown. */
 export const stripImageMarkers = (text: string): string =>

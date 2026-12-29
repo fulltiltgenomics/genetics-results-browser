@@ -24,6 +24,17 @@ interface McpTokenDialogProps {
   onClose: () => void;
 }
 
+const CODE_BLOCK_SX = {
+  mt: 1,
+  p: 1.5,
+  bgcolor: "background.paper",
+  borderRadius: 1,
+  fontSize: "0.8rem",
+  fontFamily: "monospace",
+  overflow: "auto",
+  whiteSpace: "pre-wrap",
+};
+
 const McpTokenDialog = ({ open, onClose }: McpTokenDialogProps) => {
   const [tokens, setTokens] = useState<TokenInfo[]>([]);
   const [newTokenValue, setNewTokenValue] = useState<string | null>(null);
@@ -187,19 +198,7 @@ const McpTokenDialog = ({ open, onClose }: McpTokenDialogProps) => {
             through your browser when the client prompts. For Claude Code, run this in your
             terminal:
           </Typography>
-          <Box
-            component="pre"
-            sx={{
-              mt: 1,
-              p: 1.5,
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              fontSize: "0.8rem",
-              fontFamily: "monospace",
-              overflow: "auto",
-              whiteSpace: "pre-wrap",
-            }}
-          >
+          <Box component="pre" sx={CODE_BLOCK_SX}>
 {`claude mcp add --transport http ${APP_NAME} ${origin}/mcp`}
           </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -209,19 +208,7 @@ const McpTokenDialog = ({ open, onClose }: McpTokenDialogProps) => {
             <strong>2. Key.</strong> Use this configuration and replace &lt;TOKEN&gt; with a
             created key:
           </Typography>
-          <Box
-            component="pre"
-            sx={{
-              mt: 1,
-              p: 1.5,
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              fontSize: "0.8rem",
-              fontFamily: "monospace",
-              overflow: "auto",
-              whiteSpace: "pre-wrap",
-            }}
-          >
+          <Box component="pre" sx={CODE_BLOCK_SX}>
 {`{
   "mcpServers": {
     "${APP_NAME}": {
@@ -248,19 +235,7 @@ const McpTokenDialog = ({ open, onClose }: McpTokenDialogProps) => {
           <Typography variant="body2" color="text.secondary">
             For direct API access, replace &lt;TOKEN&gt; with a created key:
           </Typography>
-          <Box
-            component="pre"
-            sx={{
-              mt: 1,
-              p: 1.5,
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              fontSize: "0.8rem",
-              fontFamily: "monospace",
-              overflow: "auto",
-              whiteSpace: "pre-wrap",
-            }}
-          >
+          <Box component="pre" sx={CODE_BLOCK_SX}>
 {`curl -H "Authorization: Bearer <TOKEN>" \\
   ${origin}/api/v1/credible_sets_by_gene/PCSK9 | head`}
           </Box>

@@ -1,8 +1,8 @@
-// The suite's shared definition of a coding variant, matched against `most_severe`. The other
-// four copies are bff/coding.ts (a mirror, because the BFF tsconfig only includes ./bff/*.ts),
-// genetics-results-api's app/config/common.py `coding_set`, and genetics-mcp-server's
-// sdk/plots.py `_CODING_CONSEQUENCES` plus the chat prompt's Terminology block. Changing one
-// means changing all five.
+// The suite's shared definition of a coding variant, matched against `most_severe`. The BFF
+// re-exports this module as bff/coding.ts. The copies in other repos are genetics-results-api's
+// app/config/common.py `coding_set`, and genetics-mcp-server's sdk/plots.py
+// `_CODING_CONSEQUENCES` plus the chat prompt's Terminology block. Changing this means changing
+// those too.
 //
 // `synonymous_variant` and `coding_sequence_variant` are deliberately absent: neither changes
 // the protein, which is what this set is for. `splice_region_variant` is absent for a different

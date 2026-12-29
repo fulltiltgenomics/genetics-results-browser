@@ -11,11 +11,11 @@ import type {
   NormalizedResponse,
   PhenotypeMeta,
   QtlDataType,
-  QuantLevel,
   ResourceMeta,
   VariantAnnotation,
   VariantResult,
 } from "../src/types/types.normalized.js";
+import { parseQuantLevel } from "../src/utils/quantLevel.js";
 import { isCoding, isLoF } from "./coding.js";
 import {
   GENE_CODING_MIN_AF,
@@ -149,16 +149,6 @@ const toNum = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);
   return Number.isNaN(n) ? null : n;
-};
-
-// the eQTL Catalogue quant level is the suffix after the last "|" of trait_original
-// ("ENSG..._19_45068055_45068058|exon" -> "exon"); only these tokens are valid levels.
-const QUANT_LEVELS: ReadonlySet<string> = new Set(["ge", "exon", "tx", "txrev", "leafcutter", "majiq"]);
-const parseQuantLevel = (traitOriginal: string): QuantLevel | null => {
-  const idx = traitOriginal.lastIndexOf("|");
-  if (idx === -1) return null;
-  const suffix = traitOriginal.slice(idx + 1);
-  return QUANT_LEVELS.has(suffix) ? (suffix as QuantLevel) : null;
 };
 
 // /datasets + CS rows emit canonical-cased CS data_type ("GWAS","eQTL",...) directly; pass through.

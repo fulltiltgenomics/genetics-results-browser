@@ -12,7 +12,11 @@ import {
   VariantResult,
 } from "../../../types/types.normalized";
 import { cleanConsequence, formatTissue, formatTraitName, pValRepr } from "./tableutil";
-import { gnomadAf } from "../tables/VariantMainTable.columns.normalized";
+import {
+  gnomadAf,
+  topCredibleSet,
+  traitDirectionCounts,
+} from "../tables/VariantMainTable.columns.normalized";
 import { classifyCisTrans } from "../../../store/munge.normalized";
 import { cohortColumnOrder } from "../../../store/cohorts";
 
@@ -110,43 +114,6 @@ const variantIdentity = (v: VariantResult, pop: string | undefined): ExportRow =
   most_severe_gene: v.annotation.gene ?? NA,
 });
 
-// the most significant (max mlog10p) credible-set membership of a variant — the "top association".
-const topMembership = (v: VariantResult): Membership | undefined => {
-  let best: Membership | undefined;
-  let bestM = Number.NEGATIVE_INFINITY;
-  for (const cs of v.credibleSets) {
-    const m = cs.mlog10p ?? Number.NEGATIVE_INFINITY;
-    if (best === undefined || m > bestM) {
-      best = cs;
-      bestM = m;
-    }
-  }
-  return best;
-};
-
-// distinct traits (resource|trait) split by the direction of their most significant credible set —
-// mirrors the variant table's "traits up"/"traits down" columns.
-const traitDirectionCounts = (v: VariantResult): { up: number; down: number } => {
-  const repByTrait = new Map<string, Membership>();
-  for (const cs of v.credibleSets) {
-    const key = `${cs.resource}|${cs.trait}`;
-    const cur = repByTrait.get(key);
-    if (
-      !cur ||
-      (cs.mlog10p ?? Number.NEGATIVE_INFINITY) > (cur.mlog10p ?? Number.NEGATIVE_INFINITY)
-    ) {
-      repByTrait.set(key, cs);
-    }
-  }
-  let up = 0;
-  let down = 0;
-  for (const cs of repByTrait.values()) {
-    if (cs.beta > 0) up += 1;
-    else if (cs.beta < 0) down += 1;
-  }
-  return { up, down };
-};
-
 // caQTL shows the peak's linked gene(s); other QTLs/GWAS show the resolved trait name. Falls back to
 // the raw trait when no gene/name resolves (matches the credible-set table's displayName).
 const displayTrait = (cs: Membership, traitName: TraitName): string => {
@@ -177,7 +144,7 @@ export const buildVariantMainRows = (
       row.traits_up = up;
       row.traits_down = down;
     }
-    const top = topMembership(v);
+    const top = topCredibleSet(v);
     if (top) {
       const label = displayTrait(top, traitName);
       row.top_association =
@@ -268,7 +235,8 @@ export const exportCredibleSets = (
  * Data type comparison — per-variant CS-membership counts per data type.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-const DATA_TYPE_COLUMNS: CredibleSetDataType[] = ["GWAS", "eQTL", "pQTL", "sQTL", "caQTL"];
+// the data types the comparison table and its export show a column for, in display order
+export const DATA_TYPE_COLUMNS: CredibleSetDataType[] = ["GWAS", "eQTL", "pQTL", "sQTL", "caQTL"];
 
 export const buildDataTypeRows = (
   rows: DataTypeSummaryRow[],

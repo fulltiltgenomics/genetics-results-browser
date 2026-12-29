@@ -216,6 +216,19 @@ export const useGeneInfo = (gene: string | undefined): UseQueryResult<GeneInfo, 
   });
 };
 
+// a 404 from these routes says the record does not exist, which is an answer and not a failure
+const getOrNull = async <T>(path: string, params?: Record<string, unknown>): Promise<T | null> => {
+  try {
+    const { data } = await api.get<T>(path, params && { params });
+    return data;
+  } catch (e) {
+    if (isAxiosError(e) && e.response?.status === 404) {
+      return null;
+    }
+    throw e;
+  }
+};
+
 /**
  * mygene.info annotation of a gene, through the BFF. Keyed by HGNC id rather than symbol because
  * symbols are reused and renamed. A gene mygene.info does not know resolves to null: that is an
@@ -226,19 +239,7 @@ export const useGeneAnnotation = (
 ): UseQueryResult<GeneAnnotation | null, Error> => {
   return useQuery<GeneAnnotation | null>({
     queryKey: ["gene-annotation", hgncId],
-    queryFn: async () => {
-      try {
-        const { data } = await api.get<GeneAnnotation>("/v1/gene_annotation", {
-          params: { hgnc_id: hgncId },
-        });
-        return data;
-      } catch (e) {
-        if (isAxiosError(e) && e.response?.status === 404) {
-          return null;
-        }
-        throw e;
-      }
-    },
+    queryFn: () => getOrNull<GeneAnnotation>("/v1/gene_annotation", { hgnc_id: hgncId }),
     enabled: !!hgncId,
     staleTime: Infinity,
   });
@@ -253,19 +254,7 @@ export const useGtexExpression = (
 ): UseQueryResult<GtexExpression | null, Error> => {
   return useQuery<GtexExpression | null>({
     queryKey: ["gtex-expression", ensemblId],
-    queryFn: async () => {
-      try {
-        const { data } = await api.get<GtexExpression>("/v1/gtex_expression", {
-          params: { ensembl_id: ensemblId },
-        });
-        return data;
-      } catch (e) {
-        if (isAxiosError(e) && e.response?.status === 404) {
-          return null;
-        }
-        throw e;
-      }
-    },
+    queryFn: () => getOrNull<GtexExpression>("/v1/gtex_expression", { ensembl_id: ensemblId }),
     enabled: !!ensemblId,
     staleTime: Infinity,
   });
@@ -278,19 +267,7 @@ export const useGtexExpression = (
 export const useGeneSummary = (geneName: string): UseQueryResult<GeneSummary | null, Error> => {
   return useQuery<GeneSummary | null>({
     queryKey: ["gene-summary", geneName],
-    queryFn: async () => {
-      try {
-        const { data } = await api.get<GeneSummary>(
-          `/v1/gene_summary/${encodeURIComponent(geneName)}`
-        );
-        return data;
-      } catch (e) {
-        if (isAxiosError(e) && e.response?.status === 404) {
-          return null;
-        }
-        throw e;
-      }
-    },
+    queryFn: () => getOrNull<GeneSummary>(`/v1/gene_summary/${encodeURIComponent(geneName)}`),
     staleTime: Infinity,
   });
 };
@@ -301,19 +278,7 @@ export const useGeneConstraint = (
 ): UseQueryResult<GeneConstraint | null, Error> => {
   return useQuery<GeneConstraint | null>({
     queryKey: ["gene-constraint", ensemblId],
-    queryFn: async () => {
-      try {
-        const { data } = await api.get<GeneConstraint>("/v1/gene_constraint", {
-          params: { ensembl_id: ensemblId },
-        });
-        return data;
-      } catch (e) {
-        if (isAxiosError(e) && e.response?.status === 404) {
-          return null;
-        }
-        throw e;
-      }
-    },
+    queryFn: () => getOrNull<GeneConstraint>("/v1/gene_constraint", { ensembl_id: ensemblId }),
     enabled: !!ensemblId,
     staleTime: Infinity,
   });
@@ -442,6 +407,20 @@ interface ColocApiRow {
   hit: string;
 }
 
+const toColocPair = (row: ColocApiRow): ColocPair => ({
+  resource2: row.resource,
+  dataType2: row.data_type as CredibleSetDataType,
+  trait2: row.trait,
+  trait2Original: row.trait_original,
+  // the same quant-level parse as the main QTL display; null for pQTL/GWAS/caQTL
+  quantLevel2: parseQuantLevel(row.trait_original),
+  cellType2: row.cell_type,
+  ppH4: row["PP.H4.abf"],
+  clpp: row.clpp,
+  cs2Size: row.cs_size,
+  hit2: row.hit,
+});
+
 // only surface meaningful colocalizations — H4 below this is effectively "no shared signal".
 export const COLOC_PP_H4_THRESHOLD = 0.5;
 
@@ -468,21 +447,7 @@ export const useColocByCredibleSet = (
       const { data } = await api.get<ColocApiRow[]>(`${path}?format=json`);
       return data
         .filter((row) => row["PP.H4.abf"] >= COLOC_PP_H4_THRESHOLD)
-        .map(
-          (row): ColocPair => ({
-            resource2: row.resource,
-            dataType2: row.data_type as CredibleSetDataType,
-            trait2: row.trait,
-            trait2Original: row.trait_original,
-            // reuse the same quant-level parse as the main QTL display; null for pQTL/GWAS/caQTL.
-            quantLevel2: parseQuantLevel(row.trait_original),
-            cellType2: row.cell_type,
-            ppH4: row["PP.H4.abf"],
-            clpp: row.clpp,
-            cs2Size: row.cs_size,
-            hit2: row.hit,
-          })
-        )
+        .map(toColocPair)
         .sort((a, b) => b.ppH4 - a.ppH4);
     },
     enabled: enabled && !!resource && !!trait && !!csId,
@@ -518,18 +483,7 @@ export const useColocByVariant = (
       const seen = new Set<string>();
       const pairs: ColocPair[] = [];
       for (const row of data) {
-        const pair: ColocPair = {
-          resource2: row.resource,
-          dataType2: row.data_type as CredibleSetDataType,
-          trait2: row.trait,
-          trait2Original: row.trait_original,
-          quantLevel2: parseQuantLevel(row.trait_original),
-          cellType2: row.cell_type,
-          ppH4: row["PP.H4.abf"],
-          clpp: row.clpp,
-          cs2Size: row.cs_size,
-          hit2: row.hit,
-        };
+        const pair = toColocPair(row);
         const key = `${pair.resource2}|${pair.dataType2}|${pair.trait2}|${pair.cellType2}|${pair.hit2}|${pair.ppH4}|${pair.clpp}`;
         if (seen.has(key)) continue;
         seen.add(key);

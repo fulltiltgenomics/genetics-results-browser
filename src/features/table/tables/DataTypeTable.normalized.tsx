@@ -1,17 +1,17 @@
 import { Box } from "@mui/material";
 import { MaterialReactTable, MRT_ColumnDef } from "material-react-table";
 import { useMemo, useState } from "react";
-import { DataTypeSummaryRow, CredibleSetDataType } from "../../../types/types.normalized";
+import { DataTypeSummaryRow } from "../../../types/types.normalized";
 import { summarizeDataTypes, filterCredibleSets } from "../../../store/munge.normalized";
 import { useDataStore } from "../../../store/store";
 import { naInfSort, variantSort } from "../utils/sorting";
 import { cleanConsequence } from "../utils/tableutil";
 import { GnomadConsequenceTooltip } from "../../tooltips/GnomadConsequenceTooltip";
-import { GnomadAfTooltip } from "../../tooltips/GnomadAfTooltip";
 import GeneTooltip from "../../tooltips/GeneToolTip";
-import { gnomadAf, afRepr } from "./VariantMainTable.columns.normalized";
+import { gnomadAfColumn } from "./VariantMainTable.columns.normalized";
 import VariantCredibleSetTable from "./VariantCredibleSetTable";
 import { DataTypeExportButtons } from "../ExportToolbar";
+import { DATA_TYPE_COLUMNS } from "../utils/export";
 
 /**
  * Data type comparison tab for the credible-set-only data model (refactor.md §4).
@@ -19,9 +19,6 @@ import { DataTypeExportButtons } from "../ExportToolbar";
  * (summarizeDataTypes) — the legacy association/p-value counts are gone. Reactive to the global
  * filters via the store's filteredVariants. Rows expand to the shared per-variant CS detail table.
  */
-
-// the data types we surface as columns, in display order. caQTL is new to the tool (refactor.md §2).
-const DATA_TYPE_COLUMNS: CredibleSetDataType[] = ["GWAS", "eQTL", "pQTL", "sQTL", "caQTL"];
 
 const getColumns = (
   selectedPopulation: string | undefined
@@ -43,34 +40,7 @@ const getColumns = (
     muiFilterTextFieldProps: { placeholder: "rsid" },
     size: 90,
   },
-  {
-    // gnomAD AF for the selected population — identical to the variant results table column.
-    accessorFn: (row) => afRepr(gnomadAf(row.gnomad, selectedPopulation)),
-    id: "gnomad_af",
-    header: `${selectedPopulation || "global"} AF`,
-    filterFn: "contains",
-    muiFilterTextFieldProps: { placeholder: "filter" },
-    sortingFn: (a, b) => {
-      const av = gnomadAf(a.original.gnomad, selectedPopulation);
-      const bv = gnomadAf(b.original.gnomad, selectedPopulation);
-      // sort missing/NaN to the bottom
-      const an = av === null || Number.isNaN(av) ? Number.POSITIVE_INFINITY : av;
-      const bn = bv === null || Number.isNaN(bv) ? Number.POSITIVE_INFINITY : bv;
-      return an - bn;
-    },
-    sortDescFirst: false,
-    size: 80,
-    // hover: per-population gnomAD AF log plot + gnomAD link (matches the variant results table)
-    Cell: ({ row }) => {
-      const text = afRepr(gnomadAf(row.original.gnomad, selectedPopulation));
-      if (!row.original.gnomad) return text;
-      return (
-        <GnomadAfTooltip variant={row.original.variant} gnomad={row.original.gnomad}>
-          {text}
-        </GnomadAfTooltip>
-      );
-    },
-  },
+  gnomadAfColumn(selectedPopulation),
   {
     accessorFn: (row) => cleanConsequence(row.consequence ?? ""),
     id: "consequence",

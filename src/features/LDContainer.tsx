@@ -142,7 +142,7 @@ const LDContainer = () => {
   const parseVariant = (variant: string): { chr: string; pos: number } | null => {
     // parse variants in formats like "2:9508859:G:T", "chr2-9508859-G-T", etc.
     const cleaned = variant.trim().replace(/^chr/, "");
-    const parts = cleaned.split(/[:-_|\/\\]/);
+    const parts = cleaned.split(/[:-_|/\\]/);
     if (parts.length >= 2) {
       const chr = parts[0];
       const pos = parseInt(parts[1], 10);
@@ -673,12 +673,6 @@ const LDContainer = () => {
       {ldResults &&
         ldResults.length > 0 &&
         (() => {
-          // calculate summary statistics
-          const r2_099_variants = ldResults.filter((r) => r.r2 > 0.99);
-          const r2_09_variants = ldResults.filter((r) => r.r2 > 0.9);
-          const r2_06_variants = ldResults.filter((r) => r.r2 > 0.6);
-          const r2_005_variants = ldResults.filter((r) => r.r2 > 0.05);
-
           // helper to count coding/LoF variants
           const countCodingLoF = (variants: LDResultWithAnnotation[]) => {
             const coding = variants.filter(
@@ -696,11 +690,6 @@ const LDContainer = () => {
             return { coding, lof };
           };
 
-          const counts099 = countCodingLoF(r2_099_variants);
-          const counts09 = countCodingLoF(r2_09_variants);
-          const counts06 = countCodingLoF(r2_06_variants);
-          const counts005 = countCodingLoF(r2_005_variants);
-
           const getMafRange = (variants: LDResultWithAnnotation[], afField: string) => {
             const afValues = variants
               .map((r) => r[afField])
@@ -713,10 +702,16 @@ const LDContainer = () => {
             return { mafMin, mafMax };
           };
 
-          const mafFin099 = getMafRange(r2_099_variants, "AF");
-          const mafFin09 = getMafRange(r2_09_variants, "AF");
-          const mafFin06 = getMafRange(r2_06_variants, "AF");
-          const mafFin005 = getMafRange(r2_005_variants, "AF");
+          // summary statistics of the variants above each r² threshold
+          const r2Bins = [0.99, 0.9, 0.6, 0.05].map((threshold) => {
+            const variants = ldResults.filter((r) => r.r2 > threshold);
+            return {
+              threshold,
+              nVariants: variants.length,
+              counts: countCodingLoF(variants),
+              mafFin: getMafRange(variants, "AF"),
+            };
+          });
 
           const formatMafRange = (mafMin: number | null, mafMax: number | null) => {
             return mafMin !== null && mafMax !== null
@@ -769,50 +764,17 @@ const LDContainer = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td style={{ padding: "2px 8px" }}>&gt; 0.99</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {r2_099_variants.length}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {formatMafRange(mafFin099.mafMin, mafFin099.mafMax)}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts099.coding}</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts099.lof}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ padding: "2px 8px" }}>&gt; 0.9</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {r2_09_variants.length}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {formatMafRange(mafFin09.mafMin, mafFin09.mafMax)}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts09.coding}</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts09.lof}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ padding: "2px 8px" }}>&gt; 0.6</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {r2_06_variants.length}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {formatMafRange(mafFin06.mafMin, mafFin06.mafMax)}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts06.coding}</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts06.lof}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ padding: "2px 8px" }}>&gt; 0.05</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {r2_005_variants.length}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>
-                        {formatMafRange(mafFin005.mafMin, mafFin005.mafMax)}
-                      </td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts005.coding}</td>
-                      <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts005.lof}</td>
-                    </tr>
+                    {r2Bins.map(({ threshold, nVariants, counts, mafFin }) => (
+                      <tr key={threshold}>
+                        <td style={{ padding: "2px 8px" }}>{`> ${threshold}`}</td>
+                        <td style={{ textAlign: "right", padding: "2px 8px" }}>{nVariants}</td>
+                        <td style={{ textAlign: "right", padding: "2px 8px" }}>
+                          {formatMafRange(mafFin.mafMin, mafFin.mafMax)}
+                        </td>
+                        <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts.coding}</td>
+                        <td style={{ textAlign: "right", padding: "2px 8px" }}>{counts.lof}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </Box>

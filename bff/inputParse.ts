@@ -1,4 +1,5 @@
 import { upstreamJson, upstreamTsv, UpstreamError } from "./upstream.js";
+import { isCoding } from "./coding.js";
 
 // canonical internal id is colon-separated chr:pos:ref:alt (GRCh38); accept the usual CPRA
 // separators (- _ | / \) and an optional chr prefix, mirroring the MCP _parse_variant_list.
@@ -205,28 +206,6 @@ interface VariantSetResponse {
  * normal variant list never pays the extra round-trip.
  */
 /**
- * Consequences that count as "coding" for a gene query. Verbatim the coding_set the pre-refactor
- * Flask backend used (server.py, commit 2acbbf3), translated from its gnomAD consequence labels to
- * the VEP terms the annotation files carry. Deliberately EXCLUDES synonymous_variant and
- * splice_region_variant: the old set was protein-altering + essential-splice only.
- */
-const CODING_CONSEQUENCES: ReadonlySet<string> = new Set([
-  "missense_variant",
-  "frameshift_variant",
-  "inframe_insertion",
-  "inframe_deletion",
-  "transcript_ablation",
-  "stop_gained",
-  "stop_lost",
-  "start_lost",
-  "splice_acceptor_variant",
-  "splice_donor_variant",
-  "incomplete_terminal_codon_variant",
-  "protein_altering_variant",
-  "coding_sequence_variant",
-]);
-
-/**
  * gnomAD AF floor for gene expansion: a variant is kept when its AF is STRICTLY above this, which is
  * both what the old backend wrote (`AF > 1e-4`, commented out) and what the UI states verbatim, so
  * the label is exactly the rule. Without a floor a mid-size gene expands to thousands of coding
@@ -335,7 +314,7 @@ export const maybeExpandGeneCodingVariants = async (
   for (const r of rows) {
     if ((r.gene_most_severe ?? "").toUpperCase() !== wanted) continue;
     attributed++;
-    if (!r.most_severe || !CODING_CONSEQUENCES.has(r.most_severe)) continue;
+    if (!r.most_severe || !isCoding(r.most_severe)) continue;
     const af = r.AF === null ? null : Number(r.AF);
     if (af !== null && Number.isFinite(af) && af <= GENE_CODING_MIN_AF) continue;
     if (!r.chr || !r.pos || !r.ref || !r.alt) continue;

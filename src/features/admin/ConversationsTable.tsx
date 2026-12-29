@@ -13,9 +13,11 @@ import RemoveCircleIcon from "@mui/icons-material/RemoveCircle";
 import HelpIcon from "@mui/icons-material/Help";
 import { naInfSort } from "@/features/table/utils/sorting";
 import type { AdminSession } from "./adminApi";
+import { DISPOSITION_LABELS } from "./qualitySeries";
 import { localDayKey, parseUtcTimestamp, withinDayRange } from "./utils";
 
-// known disposition / success_label option sets, used for the column filter dropdowns
+// known disposition values, used for the column filter dropdown; the success_label ones are
+// qualitySeries' DISPOSITION_LABELS
 const DISPOSITION_OPTIONS = [
   "good_answer",
   "agent_failure",
@@ -23,16 +25,6 @@ const DISPOSITION_OPTIONS = [
   "out_of_scope",
   "unfinished",
   "weird_or_unclear",
-];
-const SUCCESS_LABEL_OPTIONS = [
-  "successful",
-  "neutral",
-  "unsuccessful",
-  "technical_failure",
-  "out_of_scope",
-  "unfinished",
-  "weird_or_unclear",
-  "unknown",
 ];
 
 const RATING_OPTIONS = ["NA", "1", "2", "3", "4", "5"];
@@ -249,7 +241,7 @@ const getColumns = (): MRT_ColumnDef<AdminSession>[] => [
     accessorFn: (row) => row.successLabel ?? "unknown",
     header: "Success",
     filterVariant: "multi-select",
-    filterSelectOptions: SUCCESS_LABEL_OPTIONS,
+    filterSelectOptions: [...DISPOSITION_LABELS],
     muiFilterTextFieldProps: { placeholder: "any" },
     size: 95,
     Cell: ({ row }) => (

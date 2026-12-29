@@ -1,13 +1,10 @@
 import { Router, type Request, type Response } from "express";
 import { TtlLruCache } from "./cache.js";
 import { config } from "./config.js";
+import { ENSEMBL_GENE_ID_RE, sendExternalFailure } from "./externalApi.js";
 import type { GeneConstraint } from "./geneAnnotationTypes.js";
 
 const GNOMAD_TIMEOUT_MS = 15_000;
-
-// the id travels as a GraphQL variable, never spliced into the query; the pattern only keeps
-// arbitrary text from being forwarded and cached
-const ENSEMBL_GENE_ID_RE = /^ENSG\d{11}$/;
 
 const QUERY = `query ($id: String!) {
   gene(gene_id: $id, reference_genome: GRCh38) {
@@ -100,12 +97,7 @@ export const createGeneConstraintRoute = (): Router => {
       cache.set(ensemblId, normalized);
       res.json(normalized);
     } catch (err) {
-      const timedOut = (err as Error)?.name === "AbortError";
-      console.error(`[bff] gnomad ${timedOut ? "timeout" : "error"} for ${ensemblId}:`, err);
-      res.status(timedOut ? 504 : 502).json({
-        error: timedOut ? "gateway_timeout" : "bad_gateway",
-        message: timedOut ? "gnomAD timed out" : "gnomAD unreachable",
-      });
+      sendExternalFailure(res, err, "gnomad", "gnomAD", ensemblId);
     } finally {
       clearTimeout(timer);
     }

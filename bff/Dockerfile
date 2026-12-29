@@ -17,7 +17,7 @@ USER node
 COPY --chown=node:node package*.json ./
 RUN npm ci
 
-# BFF sources + the shared types they import (../src/types/types.normalized -> ./types) + tsconfig
+# BFF sources + what they import from src (the shared types and the modules under src/utils) + tsconfig
 COPY --chown=node:node bff ./bff
 COPY --chown=node:node src ./src
 COPY --chown=node:node tsconfig.json ./
