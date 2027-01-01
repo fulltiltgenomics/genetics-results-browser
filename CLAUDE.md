@@ -125,7 +125,9 @@ The annotation path is split in two stages so that changing a UI control never r
   `GET /api/v1/gene_annotation` (`bff/geneAnnotationRoute.ts`) does the same for mygene.info
   (`MYGENE_API_URL`), trimmed to the fields the gene annotation tab shows and cached in-process,
   and `GET /api/v1/gene_constraint` (`bff/geneConstraintRoute.ts`) for gnomAD's gene constraint and ClinVar counts
-  (`GNOMAD_API_URL`, its GraphQL API).
+  (`GNOMAD_API_URL`, its GraphQL API). `GET /api/v1/gtex_expression` (`bff/gtexExpressionRoute.ts`)
+  does the same for the GTEx portal's per-sample expression of a gene (`GTEX_API_URL`), cached
+  in-process.
   `GET /api/v1/gene_association/:gene?window=` (`bff/geneAssociationRoute.ts`) is the variant
   association tab's data: the API's one-row-per-member GWAS credible sets around a gene, grouped
   per set into a columnar, dictionary-encoded summary (`bff/geneAssociationTypes.ts`) with trait
@@ -184,9 +186,9 @@ for a selection made on the host's side. `src/features/gene/ProteinSection.tsx` 
 track on the amino-acid axis (`ProteinTrack.tsx`, shaping in `proteinTrack.ts`, hooks in
 `proteinApi.ts`) linked both ways to the structure. It is lazy-loaded from `GeneEvidenceTab`,
 asks only for the gene's model list until it is near the viewport (`structure/useNearViewport.ts`,
-the viewer's own hook), counts the credible sets the Credible sets tab shows at its default
-controls (`passesSetFilters` in `store/geneCS.ts`, shared with `CisView`) whatever the resource
-switches say, hides itself where results-api registers no protein-structure routes (FastAPI's own
+the viewer's own hook), counts the credible sets that pass `passesSetFilters` in
+`store/geneCS.ts` at its fixed thresholds (`DEFAULT_MAX_CS_SIZE`, `DEFAULT_MIN_LEAD_MLOG10P`)
+whatever the resource switches say, hides itself where results-api registers no protein-structure routes (FastAPI's own
 `Not Found`, the same test the CELLxGENE section uses), and places variants only where the
 release's variant-to-residue map (`POST /api/v1/variant_annotation/protein`) has a row.
 
